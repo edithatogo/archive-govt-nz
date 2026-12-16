@@ -48,6 +48,26 @@ def test_duplicates_remain_explicit_and_are_not_new_source_identities() -> None:
     assert result.full_coverage is False
 
 
+@pytest.mark.parametrize("duplicate_view", ["evidence", "advice", "combined"])
+def test_exhausted_duplicate_rows_cannot_prove_full_coverage(
+    duplicate_view: IndexView,
+) -> None:
+    """A duplicate cannot stand in for a missing identity in an exhausted view."""
+    slices = {
+        "evidence": view("evidence", "E", total=1, terminal=True),
+        "advice": view("advice", "A", total=1, terminal=True),
+        "combined": view("combined", "E", "A", total=2, terminal=True),
+    }
+    original = slices[duplicate_view]
+    slices[duplicate_view] = replace(
+        original, ids=(original.ids[0], original.ids[0]), reported_total=2
+    )
+    result = reconcile_indexes(slices["evidence"], slices["advice"], slices["combined"])
+    assert result.duplicate_rows == ((duplicate_view, 1),)
+    assert result.observed_unique == 2
+    assert result.full_coverage is False
+
+
 def test_specialist_overlap_is_ambiguous_not_falsely_classified() -> None:
     """Same source ID in evidence and advice demands explicit adjudication."""
     result = reconcile_indexes(

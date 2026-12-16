@@ -61,7 +61,7 @@ def reconcile_indexes(
     """Match exact IDs across specialist and combined indexes, without title joins.
 
     The *observed* union is not a historical coverage denominator unless every
-    view carries complete row counts, matching snapshot and terminal proof.
+    view carries complete distinct-ID counts, matching snapshot and terminal proof.
     """
     if (
         evidence.view != "evidence"
@@ -93,6 +93,7 @@ def reconcile_indexes(
         observed_unique=len(e | a | c),
         full_coverage=(
             not ambiguous
+            and not duplicates
             and all(
                 item.exhausted and len(item.ids) == item.reported_total
                 for item in (evidence, advice, combined)
