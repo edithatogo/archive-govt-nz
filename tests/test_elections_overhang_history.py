@@ -113,7 +113,7 @@ def test_historical_source_captures_are_identified_without_inventing_hashes() ->
     assert row.source_url == capture["url"]
     assert row.source_sha256 == capture["sha256"]
     assert row.capture_timestamp == receipt["finished_at"]
-    assert row.capture_receipt == str(receipt_path.relative_to(ROOT))
+    assert row.capture_receipt == receipt_path.relative_to(ROOT).as_posix()
     assert all(
         row.source_sha256 is None and row.capture_timestamp is None
         for row in OVERHANG_HISTORY
