@@ -17,6 +17,9 @@ import matplotlib.pyplot as plt
 from matplotlib.axes import Axes
 import numpy as np
 
+if TYPE_CHECKING:
+    from matplotlib.figure import Figure
+
 from archive_govt_nz.domains.elections.maori_vote_splitting_engine import (
     PLURALITY_SPLIT_GENERAL_SEATS,
     analyze_maori_vote_splitting,
