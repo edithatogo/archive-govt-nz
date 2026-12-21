@@ -300,7 +300,7 @@ def select_release(
         verify_readback(previous, expected_manifest_sha256=previous_manifest_sha256)
     try:
         verify_readback(candidate, expected_manifest_sha256=expected_manifest_sha256)
-    except ValueError, TypeError, KeyError:
+    except (ValueError, TypeError, KeyError):
         return {
             "selection": "retain_last_good" if previous is not None else "hold",
             "files": dict(previous) if previous is not None else None,
