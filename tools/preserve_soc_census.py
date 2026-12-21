@@ -43,7 +43,10 @@ def check(condition: bool, message: str) -> None:
 def plan_preservation(root: Path) -> list[dict[str, object]]:
     """Independently rehash every eligible original against fixed official identity."""
     manifest_path = root / "manifest.json"
-    check(manifest_path.is_file() and not manifest_path.is_symlink(), "missing capture manifest")
+    check(
+        manifest_path.is_file() and not manifest_path.is_symlink(),
+        "missing capture manifest",
+    )
     manifest = json.loads(manifest_path.read_text())
     records = manifest.get("records")
     check(isinstance(records, list), "invalid capture manifest")
@@ -56,33 +59,51 @@ def plan_preservation(root: Path) -> list[dict[str, object]]:
     for source_id, spec in sorted(SOURCES.items()):
         check(source_id in known, "missing required Census source")
         row = known[source_id]
-        check(row.get("status") == "captured" and row.get("family") == "census",
-              "source capture not verified")
+        check(
+            row.get("status") == "captured" and row.get("family") == "census",
+            "source capture not verified",
+        )
         check(row.get("url") == spec["url"], "source URL differs from official pin")
-        check(row.get("sha256") == spec["sha256"], "original hash differs from pinned source")
+        check(
+            row.get("sha256") == spec["sha256"],
+            "original hash differs from pinned source",
+        )
         subject = root / (source_id + ".xlsx")
-        check(subject.is_file() and not subject.is_symlink(), "source path missing or symlinked")
+        check(
+            subject.is_file() and not subject.is_symlink(),
+            "source path missing or symlinked",
+        )
         blob = subject.read_bytes()
-        check(len(blob) == row.get("bytes") and len(blob) < 16_000_000
-              and hashlib.sha256(blob).hexdigest() == spec["sha256"],
-              "original byte length/hash differs from pinned source")
-        selected.append({
-            "source_id": source_id,
-            "sha256": spec["sha256"],
-            "source_url": spec["url"],
-            "licence": "CC-BY-4.0 (Stats NZ source workbooks)",
-            "target": (
-                "bronze/nz-election/socioeconomic/census2023/"
-                + source_id + "/" + spec["sha256"] + ".xlsx"
-            ),
-            "source_path": str(subject),
-            "bytes": len(blob),
-            "captured_at": row.get("captured_at"),
-        })
+        check(
+            len(blob) == row.get("bytes")
+            and len(blob) < 16_000_000
+            and hashlib.sha256(blob).hexdigest() == spec["sha256"],
+            "original byte length/hash differs from pinned source",
+        )
+        selected.append(
+            {
+                "source_id": source_id,
+                "sha256": spec["sha256"],
+                "source_url": spec["url"],
+                "licence": "CC-BY-4.0 (Stats NZ source workbooks)",
+                "target": (
+                    "bronze/nz-election/socioeconomic/census2023/"
+                    + source_id
+                    + "/"
+                    + spec["sha256"]
+                    + ".xlsx"
+                ),
+                "source_path": str(subject),
+                "bytes": len(blob),
+                "captured_at": row.get("captured_at"),
+            }
+        )
     return selected
 
 
-def publish(plans: list[dict[str, object]], *, token: str, approved: bool) -> list[dict[str, str]]:
+def publish(
+    plans: list[dict[str, object]], *, token: str, approved: bool
+) -> list[dict[str, str]]:
     """Upload only after explicit rights approval and independently verify HF bytes."""
     check(approved is True, "source rights approval required")
     check(bool(token), "HF upload token required")
@@ -99,18 +120,31 @@ def publish(plans: list[dict[str, object]], *, token: str, approved: bool) -> li
         else:
             api.upload_file(
                 path_or_fileobj=str(plan["source_path"]),
-                path_in_repo=key, repo_id=REPO, repo_type="dataset",
+                path_in_repo=key,
+                repo_id=REPO,
+                repo_type="dataset",
                 commit_message="data(soc): preserve Stats NZ CC-BY-4.0 Census original by content hash",
             )
             state = "newly_uploaded_verified"
         remote = hf_hub_download(
-            repo_id=REPO, filename=key, repo_type="dataset", token=token,
+            repo_id=REPO,
+            filename=key,
+            repo_type="dataset",
+            token=token,
             force_download=True,
         )
-        check(hashlib.sha256(Path(remote).read_bytes()).hexdigest() == digest,
-              "remote preservation readback hash mismatch")
-        receipts.append({"source_id": str(plan["source_id"]), "target": key,
-                         "sha256": digest, "state": state})
+        check(
+            hashlib.sha256(Path(remote).read_bytes()).hexdigest() == digest,
+            "remote preservation readback hash mismatch",
+        )
+        receipts.append(
+            {
+                "source_id": str(plan["source_id"]),
+                "target": key,
+                "sha256": digest,
+                "state": state,
+            }
+        )
     return receipts
 
 
@@ -123,14 +157,28 @@ def main() -> int:
     args = parser.parse_args()
     selected = plan_preservation(args.originals)
     if args.publish:
-        result = publish(selected, token=os.environ.get("HF_TOKEN", ""),
-                         approved=args.rights_approved)
+        result = publish(
+            selected,
+            token=os.environ.get("HF_TOKEN", ""),
+            approved=args.rights_approved,
+        )
     else:
-        result = [{key: value for key, value in item.items() if key != "source_path"}
-                  for item in selected]
-    print(json.dumps({"schema_version": "soc-hf-preservation-v1",
-                      "published": args.publish, "source_count": len(selected),
-                      "items": result}, sort_keys=True, indent=2))
+        result = [
+            {key: value for key, value in item.items() if key != "source_path"}
+            for item in selected
+        ]
+    print(
+        json.dumps(
+            {
+                "schema_version": "soc-hf-preservation-v1",
+                "published": args.publish,
+                "source_count": len(selected),
+                "items": result,
+            },
+            sort_keys=True,
+            indent=2,
+        )
+    )
     return 0
 
 

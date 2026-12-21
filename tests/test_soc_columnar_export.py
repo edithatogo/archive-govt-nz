@@ -44,7 +44,15 @@ def _census_rows() -> list[dict[str, object]]:
         "quality_note": "Source rounded",
         "synthetic": False,
     }
-    other = {**base, "cell": "B5", "geography_name": "Wellington Central", "source_geography_name": "Wellington Central", "value": None, "raw_token": "..C", "status": "suppressed"}
+    other = {
+        **base,
+        "cell": "B5",
+        "geography_name": "Wellington Central",
+        "source_geography_name": "Wellington Central",
+        "value": None,
+        "raw_token": "..C",
+        "status": "suppressed",
+    }
     return [base, other]
 
 
@@ -113,7 +121,23 @@ def test_fail_closed_on_missing_manifest_evidence(tmp_path: Path) -> None:
 
 def test_turnout_votes_must_reconcile() -> None:
     rows = [
-        {"electorate_number": 1, "geography_name": "Auckland Central", "boundary_vintage": "2020", "election_year": 2023, "age_band": "18 - 24", "voters": 5, "nonvoters": 2, "enrolled": 7, "turnout_percent": 100 * 5 / 7, "source_sha256": "b" * 64, "sheet": "Voting by electorate & age", "source_row": 18, "population": "registered electors", "voters_definition": "identified", "synthetic": False}
+        {
+            "electorate_number": 1,
+            "geography_name": "Auckland Central",
+            "boundary_vintage": "2020",
+            "election_year": 2023,
+            "age_band": "18 - 24",
+            "voters": 5,
+            "nonvoters": 2,
+            "enrolled": 7,
+            "turnout_percent": 100 * 5 / 7,
+            "source_sha256": "b" * 64,
+            "sheet": "Voting by electorate & age",
+            "source_row": 18,
+            "population": "registered electors",
+            "voters_definition": "identified",
+            "synthetic": False,
+        }
     ]
     prepared, info = prepare_records(rows, "turnout-age")
     assert prepared[0]["voters"] == 5
@@ -123,7 +147,10 @@ def test_turnout_votes_must_reconcile() -> None:
         prepare_records(rows, "turnout-age")
 
 
-@pytest.mark.skipif(importlib.util.find_spec("pyarrow") is None, reason="PyArrow is required in native 3.15.1 CI")
+@pytest.mark.skipif(
+    importlib.util.find_spec("pyarrow") is None,
+    reason="PyArrow is required in native 3.15.1 CI",
+)
 def test_parquet_arrow_roundtrip_and_manifest(tmp_path: Path) -> None:
     rows = _census_rows()
     subject = tmp_path / "census-long.json"
@@ -135,6 +162,7 @@ def test_parquet_arrow_roundtrip_and_manifest(tmp_path: Path) -> None:
     assert result["rows"] == 2
     import pyarrow as pa
     import pyarrow.parquet as pq
+
     tbl = pq.read_table(output / "census-long.parquet")
     assert tbl.column("value_decimal").to_pylist()[0].as_tuple().digits
     assert tbl.column("value_decimal").to_pylist()[1] is None
@@ -156,17 +184,36 @@ def test_extended_census_receipt_is_explicitly_selectable(
     raw = (json.dumps(_census_rows()) + "\n").encode()
     (folder / "census-extended.json").write_bytes(raw)
     receipt_path = folder / "receipt.json"
-    receipt_path.write_text(json.dumps({"outputs": {
-        "census-extended": {"json_sha256": hashlib.sha256(raw).hexdigest()}
-    }}))
+    receipt_path.write_text(
+        json.dumps(
+            {
+                "outputs": {
+                    "census-extended": {"json_sha256": hashlib.sha256(raw).hexdigest()}
+                }
+            }
+        )
+    )
     calls = []
+
     def fake_export(subject, receipt, output, dataset):
         calls.append((subject.name, dataset, receipt))
         return {"rows": 2}
+
     monkeypatch.setattr(module, "export_dataset", fake_export)
-    monkeypatch.setattr(sys, "argv", ["export_soc_columnar.py", "--normalised", str(folder),
-                                      "--receipt-file", str(receipt_path),
-                                      "--output", str(tmp_path / "out"),
-                                      "--datasets", "census-extended"])
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "export_soc_columnar.py",
+            "--normalised",
+            str(folder),
+            "--receipt-file",
+            str(receipt_path),
+            "--output",
+            str(tmp_path / "out"),
+            "--datasets",
+            "census-extended",
+        ],
+    )
     assert module.main() == 0
     assert calls[0][0:2] == ("census-extended.json", "census-extended")

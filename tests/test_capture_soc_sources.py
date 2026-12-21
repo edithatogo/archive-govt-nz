@@ -58,11 +58,17 @@ class AcquisitionTests(unittest.TestCase):
 
     def test_rejects_dtd(self):
         with self.assertRaises(ValueError):
-            self.mod.workbook_cells(workbook({"xl/sharedStrings.xml": '<!DOCTYPE x [<!ENTITY y "hi">]><sst/>'}))
+            self.mod.workbook_cells(
+                workbook(
+                    {"xl/sharedStrings.xml": '<!DOCTYPE x [<!ENTITY y "hi">]><sst/>'}
+                )
+            )
 
     def test_rejects_external_links(self):
         with self.assertRaises(ValueError):
-            self.mod.workbook_cells(workbook({"xl/externalLinks/externalLink1.xml": "<x/>"}))
+            self.mod.workbook_cells(
+                workbook({"xl/externalLinks/externalLink1.xml": "<x/>"})
+            )
 
     def test_rejects_macros(self):
         with self.assertRaises(ValueError):
@@ -83,8 +89,17 @@ class AcquisitionTests(unittest.TestCase):
             self.mod.workbook_cells(workbook({"xl/worksheets/sheet1.xml": xml}))
 
     def test_only_registered_https_hosts(self):
-        self.assertEqual(self.mod.validate_url("https://www3.parliament.nz/media/x.xlsx").hostname, "www3.parliament.nz")
-        for url in ["http://www3.parliament.nz/x", "https://evil.example/x", "https://a:b@www3.parliament.nz/x", "https://www3.parliament.nz:444/x", "https://www3.parliament.nz/x?token=secret"]:
+        self.assertEqual(
+            self.mod.validate_url("https://www3.parliament.nz/media/x.xlsx").hostname,
+            "www3.parliament.nz",
+        )
+        for url in [
+            "http://www3.parliament.nz/x",
+            "https://evil.example/x",
+            "https://a:b@www3.parliament.nz/x",
+            "https://www3.parliament.nz:444/x",
+            "https://www3.parliament.nz/x?token=secret",
+        ]:
             with self.subTest(url=url), self.assertRaises(ValueError):
                 self.mod.validate_url(url)
 
@@ -92,7 +107,15 @@ class AcquisitionTests(unittest.TestCase):
         register = self.mod.SOURCES
         census = [s for s in register if s["family"] == "census"]
         self.assertEqual(len(census), 4)
-        self.assertEqual({(s["system"], s["boundary"]) for s in census}, {("general_electorate", "2020"), ("general_electorate", "2025"), ("maori_electorate", "2020"), ("maori_electorate", "2025")})
+        self.assertEqual(
+            {(s["system"], s["boundary"]) for s in census},
+            {
+                ("general_electorate", "2020"),
+                ("general_electorate", "2025"),
+                ("maori_electorate", "2020"),
+                ("maori_electorate", "2025"),
+            },
+        )
         self.assertTrue(all(s["reference_year"] == 2023 for s in census))
 
 
