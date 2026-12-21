@@ -13,7 +13,8 @@ from __future__ import annotations
 
 import shutil
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, cast
+
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -24,6 +25,18 @@ from archive_govt_nz.domains.elections.beyond_frontier_engine import (
     simulate_wetware_slime_mould,
     synthesize_psychoacoustic_sonification,
 )
+
+if TYPE_CHECKING:
+    from typing import Protocol
+
+    from matplotlib.collections import PathCollection
+    from mpl_toolkits.mplot3d.axis3d import Axis as Axis3D
+    from numpy.typing import ArrayLike
+
+    class _Scatter3D(Protocol):
+        def __call__(
+            self, xs: ArrayLike, ys: ArrayLike, zs: ArrayLike, /, **kwargs: object
+        ) -> PathCollection: ...
 
 
 def generate_all_beyond_frontier_figures() -> list[Path]:
@@ -455,6 +468,8 @@ def generate_all_beyond_frontier_figures() -> list[Path]:
     )
 
     ax_3d = fig.add_subplot(gs[0, 0], projection="3d", facecolor="#050811")
+    # Matplotlib documents array-like zs; its untyped default 0 is inferred as int.
+    scatter_3d = cast("_Scatter3D", ax_3d.scatter)
     ax_loadings = fig.add_subplot(gs[0, 1], facecolor="#090e1c")
     ax_note3 = fig.add_subplot(gs[1, :], facecolor="#0b1120")
 
@@ -484,20 +499,11 @@ def generate_all_beyond_frontier_figures() -> list[Path]:
             [ex, ex], [ey, ey], [ez, -0.6], color=c, lw=1.2, ls=":", alpha=0.8, zorder=3
         )
         # Floor projection dot
-        ax_3d.scatter(
-            [ex], [ey], zs=cast("Any", [-0.6]), color=c, s=40, alpha=0.5, zorder=2
-        )
+        scatter_3d([ex], [ey], [-0.6], color=c, s=40, alpha=0.5, zorder=2)
 
         # 3D Node
-        ax_3d.scatter(
-            [ex],
-            [ey],
-            zs=cast("Any", [ez]),
-            color=c,
-            s=150,
-            edgecolors="#ffffff",
-            lw=1.5,
-            zorder=5,
+        scatter_3d(
+            [ex], [ey], [ez], color=c, s=150, edgecolors="#ffffff", lw=1.5, zorder=5
         )
 
         # Callout badge text
@@ -535,12 +541,10 @@ def generate_all_beyond_frontier_figures() -> list[Path]:
     )
 
     ax_3d.set_facecolor("#050811")
-    cast("Any", ax_3d.xaxis).pane.fill = False
-    cast("Any", ax_3d.yaxis).pane.fill = False
-    ax_3d.zaxis.pane.fill = False
-    cast("Any", ax_3d.xaxis).pane.set_edgecolor("#1e293b")
-    cast("Any", ax_3d.yaxis).pane.set_edgecolor("#1e293b")
-    ax_3d.zaxis.pane.set_edgecolor("#1e293b")
+    for axis in (ax_3d.xaxis, ax_3d.yaxis, ax_3d.zaxis):
+        axis_3d = cast("Axis3D", axis)
+        axis_3d.pane.fill = False
+        axis_3d.pane.set_edgecolor("#1e293b")
     ax_3d.tick_params(colors="#94a3b8", labelsize=8)
     ax_3d.set_xlabel(
         "UMAP Dimension 1 (Polarisation)", color="#94a3b8", fontsize=9, labelpad=8

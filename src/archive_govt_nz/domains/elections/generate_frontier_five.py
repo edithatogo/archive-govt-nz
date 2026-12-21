@@ -10,11 +10,24 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Any, cast
+from typing import TYPE_CHECKING, cast
+
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 import numpy as np
 from scipy.spatial import Voronoi, voronoi_plot_2d
+
+if TYPE_CHECKING:
+    from typing import Protocol
+
+    from matplotlib.collections import PathCollection
+    from mpl_toolkits.mplot3d.axis3d import Axis as Axis3D
+    from numpy.typing import ArrayLike
+
+    class _Scatter3D(Protocol):
+        def __call__(
+            self, xs: ArrayLike, ys: ArrayLike, zs: ArrayLike, /, **kwargs: object
+        ) -> PathCollection: ...
 
 
 def generate_kinetic_coalition_3d(output_path: Path) -> Path:
@@ -22,6 +35,8 @@ def generate_kinetic_coalition_3d(output_path: Path) -> Path:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     fig = plt.figure(figsize=(12.5, 9.0), facecolor="#0e1117")
     ax = fig.add_subplot(111, projection="3d", facecolor="#0e1117")
+    # Matplotlib documents array-like zs; its untyped default 0 is inferred as int.
+    scatter_3d = cast("_Scatter3D", ax.scatter)
 
     # Ideological coordinates with distinct physical separation and non-overlapping label vectors
     parties = [
@@ -156,10 +171,10 @@ def generate_kinetic_coalition_3d(output_path: Path) -> Path:
             linewidth=1.3,
             alpha=0.55,
         )
-        ax.scatter(
+        scatter_3d(
             [p["x"]],
             [p["y"]],
-            zs=cast("Any", [z_floor]),
+            [z_floor],
             color=p["color"],
             s=p["mass"] * 8,
             alpha=0.30,
@@ -257,10 +272,10 @@ def generate_kinetic_coalition_3d(output_path: Path) -> Path:
     # Plot party nodes (mass-proportional) with high-contrast outlines
     for p in parties:
         node_size = p["mass"] * 28 + 120
-        ax.scatter(
+        scatter_3d(
             [p["x"]],
             [p["y"]],
-            zs=cast("Any", [p["z"]]),
+            [p["z"]],
             color=p["color"],
             s=node_size,
             edgecolors="#ffffff",
@@ -332,12 +347,10 @@ def generate_kinetic_coalition_3d(output_path: Path) -> Path:
     ax.set_zlim(z_floor, 1.05)
 
     # Pane and tick styling
-    cast("Any", ax.xaxis).pane.fill = False
-    cast("Any", ax.yaxis).pane.fill = False
-    ax.zaxis.pane.fill = False
-    cast("Any", ax.xaxis).pane.set_edgecolor("#30363d")
-    cast("Any", ax.yaxis).pane.set_edgecolor("#30363d")
-    ax.zaxis.pane.set_edgecolor("#30363d")
+    for axis in (ax.xaxis, ax.yaxis, ax.zaxis):
+        axis_3d = cast("Axis3D", axis)
+        axis_3d.pane.fill = False
+        axis_3d.pane.set_edgecolor("#30363d")
     ax.tick_params(colors="#8b949e", labelsize=8)
     ax.grid(color="#30363d", linestyle="--", alpha=0.3)
 

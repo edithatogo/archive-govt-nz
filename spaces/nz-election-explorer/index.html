@@ -1,143 +1,507 @@
 <!doctype html>
-<html lang="en-NZ"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>NZ General Election 2026 | Source-Referenced Preliminary Results</title>
-<style>
-:root{color-scheme:dark;font-family:system-ui,sans-serif}*{box-sizing:border-box}
-body{margin:0;background:#101a2a;color:#e6f0fa;line-height:1.55}a{color:#86d6ff}
-a:focus-visible{outline:3px solid orange}header,main,footer{max-width:1080px;margin:auto;padding:20px}
-header{border-bottom:1px solid #526078}h1{font-size:clamp(1.7rem,4vw,2.6rem)}
-.eyebrow{color:#98c7f4;font-weight:bold;text-transform:uppercase;letter-spacing:.08em}
-.warning{background:#493619;border:1px solid #a88441;padding:18px;border-radius:8px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-top:24px}
-.metric,.panel{background:#1c2b40;padding:17px;border-radius:9px;border:1px solid #40546a}
-.metric strong{font-size:2rem;display:block}.muted{color:#bad0e4}
-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
-th,td{text-align:right;padding:10px 8px;border-bottom:1px solid #40546a}th:first-child,td:first-child{text-align:left}
-.table-wrap{overflow-x:auto}.bar{display:flex;align-items:center;gap:8px;margin:8px 0}
-.bar label{width:145px}.track{flex:1;background:#394c65;height:19px;border-radius:3px;overflow:hidden}
-.fill{background:#62badc;height:100%}.count{width:32px;text-align:right}
-section{margin:24px 0}nav{display:flex;gap:20px;flex-wrap:wrap}
-.history-scroll{overflow-x:auto;padding-bottom:8px}
-.history-grid{display:grid;grid-template-columns:repeat(11,minmax(48px,1fr));min-width:620px;align-items:end;gap:7px;border-bottom:2px solid #91a7c4;padding-top:8px}
-.history-column{display:flex;flex-direction:column;align-items:center;justify-content:end;min-height:215px}
-.history-bar-wrap{display:flex;align-items:end;flex:1;width:100%;justify-content:center}
-.history-bar{width:75%;min-height:0;background:#ec857d;border-radius:4px 4px 0 0}
-.history-bar.provisional{background:repeating-linear-gradient(135deg,#e7b34d,#e7b34d 7px,#735218 7px,#735218 11px)}
-.history-value{font-weight:700}.history-year{font-size:.83rem}
-.provenance-warning{color:#f8cf89}.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+<html lang="en-NZ">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>Election release fixture archive</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; color: #e8eef6; background: #101722; line-height: 1.6; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 1080px; margin: auto; padding: 2.5rem 1.25rem 4rem; }
+    h1, h2 { line-height: 1.2; letter-spacing: -.025em; }
+    h1 { font-size: clamp(2rem, 5vw, 3rem); margin: .4rem 0 1rem; }
+    h2 { font-size: 1.4rem; margin: 2rem 0 1rem; }
+    p { max-width: 78ch; }
+    a { color: #91c7ff; text-underline-offset: .2em; overflow-wrap: anywhere; }
+    a:focus-visible, button:focus-visible, .table-scroll:focus-visible { outline: 3px solid #c5e0ff; outline-offset: 4px; }
+    .eyebrow { color: #a5b8ce; text-transform: uppercase; letter-spacing: .12em; font-size: .8rem; }
+    .notice { border-left: 4px solid #e5b15d; background: #272319; padding: 1rem 1.25rem; border-radius: .25rem; }
+    .notice strong { color: #ffe0a8; }
+    .notice p { margin: .35rem 0 0; }
+    .controls { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin: 1.25rem 0; }
+    button { border: 1px solid #6d89a8; background: #1b2b3f; color: inherit; border-radius: .4rem; padding: .6rem 1rem; font: inherit; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    #load-status { padding: .8rem 1rem; background: #1b283a; border-radius: .4rem; }
+    #load-status[data-state="error"] { background: #3a2026; border: 1px solid #b76c77; }
+    .metadata, .totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; margin: 0; }
+    .metadata div, .totals div { background: #172231; border: 1px solid #2b3b50; border-radius: .4rem; padding: 1rem; }
+    dt { color: #a9bfd7; font-size: .9rem; }
+    dd { margin: .25rem 0 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+    .totals dd { font-size: 1.5rem; font-weight: 650; }
+    .table-scroll { overflow-x: auto; border: 1px solid #2b3b50; border-radius: .4rem; }
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    caption { text-align: left; padding: 1rem; background: #172231; }
+    th, td { text-align: right; padding: .75rem 1rem; border-bottom: 1px solid #2b3b50; white-space: nowrap; }
+    th:first-child, td:first-child { text-align: left; white-space: normal; min-width: 12rem; }
+    thead, tfoot { background: #172231; }
+    tbody th { font-weight: 500; }
+    .history-scroll { overflow-x: auto; padding-bottom: .5rem; }
+    .history-grid { display: grid; grid-template-columns: repeat(11, minmax(48px, 1fr)); min-width: 620px; align-items: end; gap: 7px; border-bottom: 2px solid #91a7c4; padding-top: .5rem; }
+    .history-column { display: flex; flex-direction: column; align-items: center; justify-content: end; min-height: 215px; }
+    .history-bar-wrap { display: flex; align-items: end; flex: 1; width: 100%; justify-content: center; }
+    .history-bar { width: 75%; min-height: 0; background: #ec857d; border-radius: 4px 4px 0 0; }
+    .history-bar.provisional { background: repeating-linear-gradient(135deg, #e7b34d, #e7b34d 7px, #735218 7px, #735218 11px); }
+    .history-value { font-weight: 700; }
+    .history-year { font-size: .83rem; }
+    footer { margin-top: 2rem; border-top: 1px solid #2b3b50; padding-top: 1rem; color: #a9bfd7; }
+    [hidden] { display: none !important; }
+    @media (max-width: 600px) { main { padding-top: 1.5rem; } .metadata, .totals { grid-template-columns: 1fr; } }
+    @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto; } }
+  </style>
+</head>
+<body>
+  <main id="archive" aria-busy="true">
+    <header>
+      <p class="eyebrow">Retained data · Archive access</p>
+      <h1>Election release fixture archive</h1>
+      <p>This page provides access to a retained repository fixture and its recorded release metadata.</p>
+    </header>
+    <aside class="notice" aria-label="Verification status">
+      <strong>Unverified repository fixture · Provisional results</strong>
+      <p>Authoritative source capture and provenance validation are pending. The values below have not been independently established as election facts. Internal consistency checks do not verify the underlying source.</p>
+    </aside>
+    <div class="controls">
+      <a href="data/2026-preliminary.json" download>Download the retained JSON fixture</a>
+      <a href="data/overhang-history.json" download>Download historical overhang fixture</a>
+      <button id="reload" type="button" disabled>Reload fixture</button>
+    </div>
+    <p id="load-status" role="status" aria-live="polite" aria-atomic="true" data-state="loading">Loading the retained fixture. No values are shown until its format and arithmetic checks pass.</p>
+    <section id="release" aria-label="Retained fixture contents" hidden></section>
+    <section id="history" aria-labelledby="history-title" hidden>
+      <h2 id="history-title">Overhang seats across 11 MMP elections (1996–2026)</h2>
+      <p>Overhang seats above 120 are plotted from a true zero baseline, not stacked on the nominal Parliament size. The 2026 observation is <strong>preliminary</strong>; 1996–2023 are official general-election results. A reported source without a retained capture hash is not a fully independently verified archive object.</p>
+      <div id="chart-longitudinal-overhang" role="img" aria-label="Overhang seats above 120 in all 11 New Zealand MMP general elections; 2026 preliminary, other years official." class="history-scroll"></div>
+      <p id="history-status" role="status" aria-live="polite">Loading historical source references…</p>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Historical overhang table">
+        <table>
+          <caption>Overhang counts and source-capture qualification by election</caption>
+          <thead>
+            <tr><th scope="col">Election</th><th scope="col">Overhang</th><th scope="col">Vintage</th><th scope="col">Source and provenance</th></tr>
+          </thead>
+          <tbody id="history-rows"></tbody>
+        </table>
+      </div>
+      <p>2014: one United Future overhang seat. The 2023 general election produced two Te Pāti Māori overhang seats (122 MPs); the later Port Waikato by-election added a separate seat, not a third overhang seat. The 2026 7 November preliminary count projects 11 overhang seats, subject to special votes and the official release.</p>
+    </section>
+    <noscript><p>JavaScript is required to check and display this fixture. Its authoritative source validation remains pending; the retained file is available through the download link.</p></noscript>
+    <footer>
+      <p>This archival view reproduces a repository record. Research assets remain separate from this public release view.</p>
+    </footer>
+  </main>
+  <script type="module" id="release-view">
+    const DATA_URL = "data/2026-preliminary.json";
+    const HISTORY_URL = "data/overhang-history.json";
+    const HISTORY_YEARS = Object.freeze([1996, 1999, 2002, 2005, 2008, 2011, 2014, 2017, 2020, 2023, 2026]);
+    const SAFE_HISTORY_HOSTS = new Set([
+      "elections.nz", "www.elections.nz",
+      "electionresults.govt.nz", "www.electionresults.govt.nz",
+      "archive.electionresults.govt.nz"
+    ]);
+    // Bind this view to the retained fixture without treating its identity as source evidence.
+    const EXPECTED_FIXTURE = Object.freeze({
+      schema: "1.0.0",
+      electionYear: 2026,
+      vintage: "preliminary",
+      publishedLabel: "7 November 2026"
+    });
+    const numberFormat = new Intl.NumberFormat("en-NZ");
+    const dateFormat = new Intl.DateTimeFormat("en-GB", {
+      day: "numeric", month: "long", year: "numeric", timeZone: "UTC"
+    });
 
-@media(max-width:600px){th,td{font-size:.8rem;padding:8px 5px}.bar label{width:110px;font-size:.8rem}}
-</style></head><body>
-<header><div class="eyebrow">Electoral Commission preliminary vintage: 7 November 2026</div><h1>New Zealand General Election 2026</h1>
-<nav aria-label="Sections"><a href="#results">Preliminary results</a><a href="#seats">Parliament</a><a href="#history">Overhang history</a><a href="#provenance">Provenance</a><a href="#research">Research status</a></nav></header>
-<main>
-<div class="warning" role="status"><strong>Provisional results — not a formal declaration.</strong> Approximately 399,365 special votes remain to be checked and counted. Official results are scheduled for 27 November 2026. Previously published causal, forecast and experimental figures have been withheld pending validation.</div>
-<p id="status" aria-live="polite">Loading versioned electoral returns…</p>
-<div id="verified" hidden>
-<div class="grid" aria-label="Key metrics">
-<div class="metric"><strong id="house"></strong>Projected seats</div>
-<div class="metric"><strong id="majority"></strong>Majority threshold</div>
-<div class="metric"><strong id="overhang"></strong>Overhang seats</div>
-<div class="metric"><strong id="turnout"></strong>Estimated turnout</div>
-<div class="metric"><strong id="special"></strong>Estimated special votes</div></div>
-<section id="results"><h2>Preliminary party vote and seat allocation</h2>
-<p class="muted">Electorate, list and total seats are taken from the Electoral Commission's provisional results, not inferred from the percentages.</p>
-<div class="table-wrap"><table><caption>Party votes and projected seats, 7 November 2026</caption>
-<thead><tr><th scope="col">Party</th><th scope="col">Votes</th><th scope="col">Share</th><th scope="col">Electorate</th><th scope="col">List</th><th scope="col">Seats</th></tr></thead>
-<tbody id="party-rows"></tbody><tfoot><tr><th scope="row">Total</th><td id="total-votes"></td><td>100%</td><td id="total-elect"></td><td id="total-list"></td><td id="total-seats"></td></tr></tfoot></table></div></section>
-<section id="seats"><h2>Projected parliamentary composition</h2><div id="bars"></div>
-<p>National + ACT + NZ First: <strong id="coalition"></strong> projected seats. This is parliamentary arithmetic, not an assertion that a government has been formed.</p></section>
-</div>
+    class FixtureError extends Error {}
 
-<section id="history" class="panel" aria-labelledby="history-title" hidden>
-<h2 id="history-title">Overhang seats across 11 MMP elections (1996–2026)</h2>
-<p>Overhang seats above 120 are plotted from a true zero baseline, not stacked on the nominal Parliament size. The 2026 observation is <strong>preliminary</strong>; 1996–2023 are official general-election results. A reported source without a retained capture hash is not a fully independently verified archive object.</p>
-<div id="chart-longitudinal-overhang" role="img" aria-label="Overhang seats above 120 in all 11 New Zealand MMP general elections; 2026 preliminary, other years official." class="history-scroll"></div>
-<p id="history-status" aria-live="polite">Loading historical source references…</p>
-<div class="table-wrap"><table><caption>Overhang counts and source-capture qualification by election</caption>
-<thead><tr><th scope="col">Election</th><th scope="col">Overhang</th><th scope="col">Vintage</th><th scope="col">Source and provenance</th></tr></thead>
-<tbody id="history-rows"></tbody></table></div>
-<p class="muted">2014: one United Future overhang seat. The 2023 general election produced two Te Pāti Māori overhang seats (122 MPs); the later Port Waikato by-election added a separate seat, not a third overhang seat. The 2026 7 November preliminary count projects 11 overhang seats, subject to special votes and the 27 November official release.</p>
-</section>
-<section id="provenance" class="panel"><h2>Sources and reproducibility</h2>
-<p>Source: <a href="https://elections.nz/media-and-news/2026/2026-general-election-preliminary-results">Electoral Commission, 7 November 2026</a>; <a href="https://www.electionresults.govt.nz/electionresults_2026_preliminary/">preliminary results portal</a>.</p>
-<p><a href="data/2026-preliminary.json">Download the 2026 source-vintage JSON</a> and <a href="data/overhang-history.json">historical overhang fixture with explicit capture status</a>. The published application verifies party vote totals, electorate/list seat subtotals and House arithmetic before rendering. Full development history is in <a href="https://github.com/edithatogo/archive-govt-nz">GitHub</a>.</p></section>
-<section id="research" class="panel"><h2>Research and experimental models</h2><p>Causal inference, special-vote sensitivities, demographic attribution, forecasting and frontier visualisations remain in the research repository. Their prior numerical claims are not certified by this preliminary-results view. Research outputs require separately documented inputs, model identification, uncertainty, validation and provenance.</p></section>
-</main><footer class="muted"><small>Independent research publication; not affiliated with the Electoral Commission. Provisional numbers may change.</small></footer>
-<script>
-"use strict";
-const el=id=>document.getElementById(id),fmt=n=>new Intl.NumberFormat("en-NZ").format(n),sum=(ps,k)=>ps.reduce((a,p)=>a+p[k],0);
-function validate(d){
-const p=d.parties;
-if(d.election_year!==2026||d.vintage!=="preliminary"||!Array.isArray(p)||p.length!==17)throw Error("Unrecognised release");
-if(sum(p,"votes")!==d.total_valid_party_votes||d.total_valid_party_votes<=0)throw Error("Party vote total mismatch");
-if(sum(p,"electorate_seats")<=0||sum(p,"list_seats")<0||sum(p,"total_seats")!==d.total_seats)throw Error("Seat totals mismatch");
-if(p.some(x=>x.total_seats!==x.electorate_seats+x.list_seats)||d.total_seats!==d.nominal_seats+d.overhang_seats||d.majority!==Math.floor(d.total_seats/2)+1)throw Error("Seat arithmetic mismatch");
-}
-function txt(parent,name,value){const x=document.createElement(name);x.textContent=value;parent.appendChild(x);return x;}
-function render(d){
-validate(d);el("house").textContent=d.total_seats;el("majority").textContent=d.majority;
-el("overhang").textContent="+"+d.overhang_seats;el("turnout").textContent=d.turnout_estimate_pct+"%";el("special").textContent="~"+fmt(d.estimated_special_votes);
-for(const p of d.parties){
-const tr=document.createElement("tr");const th=txt(tr,"th",p.name);th.scope="row";
-for(const v of [fmt(p.votes),(p.votes*100/d.total_valid_party_votes).toFixed(2)+"%",p.electorate_seats,p.list_seats,p.total_seats])txt(tr,"td",v);
-el("party-rows").appendChild(tr);
-if(p.total_seats){const r=document.createElement("div");r.className="bar";txt(r,"label",p.name);
-const track=document.createElement("div");track.className="track";const fill=document.createElement("div");fill.className="fill";fill.style.width=(p.total_seats/Math.max(...d.parties.map(q=>q.total_seats))*100)+"%";track.appendChild(fill);r.appendChild(track);
-const n=txt(r,"strong",p.total_seats);n.className="count";el("bars").appendChild(r);}
-}
-el("total-votes").textContent=fmt(d.total_valid_party_votes);
-for(const [id,key] of [["total-elect","electorate_seats"],["total-list","list_seats"],["total-seats","total_seats"]])el(id).textContent=sum(d.parties,key);
-el("coalition").textContent=d.parties.filter(p=>["National Party","ACT New Zealand","New Zealand First Party"].includes(p.name)).reduce((n,p)=>n+p.total_seats,0);
-el("verified").hidden=false;el("status").textContent="Preliminary source reconciliation passed.";
-}
+    function requireCondition(condition, message) {
+      if (!condition) throw new FixtureError(message);
+    }
 
-function validateHistory(h,d){
-const yrs=[1996,1999,2002,2005,2008,2011,2014,2017,2020,2023,2026];
-if(!h||h.schema_version!=="1.0.0"||h.nominal_seats!==d.nominal_seats||!Array.isArray(h.elections)||h.elections.length!==yrs.length)
-  throw Error("Unrecognised historical fixture");
-const safeHosts=new Set(["elections.nz","www.elections.nz","electionresults.govt.nz","www.electionresults.govt.nz","archive.electionresults.govt.nz"]);
-for(let i=0;i<yrs.length;i++){
-  const r=h.elections[i],url=new URL(r.source_url);
-  if(r.year!==yrs[i]||!Number.isInteger(r.overhang_seats)||r.overhang_seats<0
-   ||r.vintage!==(i===yrs.length-1?"preliminary":"official")
-   ||url.protocol!=="https:"||!safeHosts.has(url.hostname)
-   ||(r.source_sha256!==null&&!/^[a-f0-9]{64}$/.test(r.source_sha256))
-   ||(r.capture_receipt===null)!==(r.source_sha256===null))
-    throw Error("Historical source contract mismatch");
-}
-if(h.elections[6].overhang_seats!==1||h.elections[9].overhang_seats!==2||
- h.elections[10].overhang_seats!==d.overhang_seats||
- h.elections[10].published_date!==d.published_date||
- h.elections[10].source_url!==d.source_url||
- h.elections[10].source_sha256!==null)
- throw Error("Historical count or source vintage differs from preliminary release");
-}
-function renderHistory(h){
-const grid=document.createElement("div");grid.className="history-grid";
-const max=Math.max(1,...h.elections.map(r=>r.overhang_seats));
-for(const r of h.elections){
-  const column=document.createElement("div");column.className="history-column";
-  txt(column,"span",r.overhang_seats).className="history-value";
-  const wrap=txt(column,"div","");wrap.className="history-bar-wrap";
-  const bar=txt(wrap,"div","");bar.className="history-bar"+(r.vintage==="preliminary"?" provisional":"");
-  bar.style.height=(r.overhang_seats/max*170)+"px";
-  txt(column,"span",r.year+(r.vintage==="preliminary"?"*":"")).className="history-year";
-  grid.appendChild(column);
-  const tr=document.createElement("tr");
-  const yearCell=txt(tr,"th",r.year);yearCell.scope="row";
-  txt(tr,"td",r.overhang_seats);txt(tr,"td",r.vintage);
-  const provenance=txt(tr,"td","");
-  const link=txt(provenance,"a","Electoral Commission source");link.href=r.source_url;link.rel="noopener noreferrer";
-  txt(provenance,"span",r.source_sha256?" — retained source hash in "+r.capture_receipt:" — source capture hash not available");
-  el("history-rows").appendChild(tr);
-}
-el("chart-longitudinal-overhang").appendChild(grid);
-el("history").hidden=false;
-el("history-status").textContent="0 seats is the baseline; *2026 is preliminary. Capture hashes exist for some, not all, historical years.";
-}
+    function isRecord(value) {
+      return value !== null && typeof value === "object" && !Array.isArray(value);
+    }
 
-const releaseSource=fetch("data/2026-preliminary.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error("Release file unavailable");return r.json()});
-const historySource=fetch("data/overhang-history.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw Error("Historical fixture unavailable");return r.json()});
-Promise.all([releaseSource,historySource]).then(([d,h])=>{validate(d);validateHistory(h,d);render(d);renderHistory(h);}).catch(err=>{el("status").textContent="Results withheld: "+err.message;el("history-status").textContent="History withheld: source fixture validation failed.";});
-</script></body></html>
+    function integer(value, label, minimum = 0) {
+      requireCondition(Number.isSafeInteger(value) && value >= minimum,
+        "Invalid integer field: " + label);
+      return value;
+    }
+
+    function add(left, right) {
+      const sum = left + right;
+      requireCondition(Number.isSafeInteger(sum), "Recorded totals exceed safe integer bounds");
+      return sum;
+    }
+
+    function recordedDate(value) {
+      requireCondition(typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value),
+        "Invalid recorded date");
+      const date = new Date(value + "T00:00:00Z");
+      requireCondition(Number.isFinite(date.getTime()) &&
+        date.toISOString().slice(0, 10) === value, "Invalid recorded date");
+      return { iso: value, time: date.getTime(), label: dateFormat.format(date) };
+    }
+
+    function sourceURL(value, allowedHost) {
+      requireCondition(typeof value === "string" && !/[\u0000-\u0020\u007f]/.test(value),
+        "Invalid recorded source link");
+      let url;
+      try { url = new URL(value); }
+      catch { throw new FixtureError("Invalid recorded source link"); }
+      requireCondition(url.protocol === "https:" && url.hostname === allowedHost &&
+        !url.username && !url.password && !url.port && !url.search && !url.hash,
+        "Unapproved recorded source link");
+      return url.href;
+    }
+
+    export function validateFixture(raw) {
+      requireCondition(isRecord(raw), "Fixture must be an object");
+      requireCondition(raw.schema_version === EXPECTED_FIXTURE.schema,
+        "Unsupported fixture schema");
+      requireCondition(raw.election_year === EXPECTED_FIXTURE.electionYear &&
+        raw.vintage === EXPECTED_FIXTURE.vintage, "Unexpected fixture identity");
+      const published = recordedDate(raw.published_date);
+      requireCondition(published.label === EXPECTED_FIXTURE.publishedLabel,
+        "Unexpected recorded release date");
+      const expectedDeclaration = recordedDate(raw.official_results_expected);
+      requireCondition(expectedDeclaration.time >= published.time,
+        "Recorded expected declaration precedes the release");
+
+      const source = sourceURL(raw.source_url, "elections.nz");
+      const resultsSource = sourceURL(raw.source_results_url, "www.electionresults.govt.nz");
+      const totalVotes = integer(raw.total_valid_party_votes, "total_valid_party_votes", 1);
+      const ordinaryVotes = integer(raw.ordinary_votes_including_informal,
+        "ordinary_votes_including_informal", 1);
+      const specialVotes = integer(raw.estimated_special_votes, "estimated_special_votes");
+      const nominalSeats = integer(raw.nominal_seats, "nominal_seats", 1);
+      const overhangSeats = integer(raw.overhang_seats, "overhang_seats");
+      const totalSeats = integer(raw.total_seats, "total_seats", 1);
+      const majority = integer(raw.majority, "majority", 1);
+      requireCondition(ordinaryVotes >= totalVotes,
+        "Recorded ordinary votes are below valid party votes");
+      requireCondition(typeof raw.turnout_estimate_pct === "number" &&
+        Number.isFinite(raw.turnout_estimate_pct) &&
+        raw.turnout_estimate_pct >= 0 && raw.turnout_estimate_pct <= 100,
+        "Invalid recorded turnout estimate");
+      requireCondition(totalSeats === add(nominalSeats, overhangSeats),
+        "Recorded house size is inconsistent");
+      requireCondition(majority === Math.floor(totalSeats / 2) + 1,
+        "Recorded majority is inconsistent");
+      requireCondition(Array.isArray(raw.parties) && raw.parties.length > 0,
+        "Fixture must contain party records");
+
+      const names = new Set();
+      const totals = { votes: 0, electorateSeats: 0, listSeats: 0, totalSeats: 0 };
+      const parties = raw.parties.map(function (party) {
+        requireCondition(isRecord(party), "Invalid party record");
+        requireCondition(typeof party.name === "string" &&
+          party.name.length > 0 && party.name === party.name.trim(),
+          "Invalid party name");
+        requireCondition(!names.has(party.name), "Duplicate party name");
+        names.add(party.name);
+        const row = {
+          name: party.name,
+          votes: integer(party.votes, "party votes"),
+          electorateSeats: integer(party.electorate_seats, "electorate seats"),
+          listSeats: integer(party.list_seats, "list seats"),
+          totalSeats: integer(party.total_seats, "party total seats")
+        };
+        requireCondition(row.totalSeats === add(row.electorateSeats, row.listSeats),
+          "Party seat counts are inconsistent");
+        for (const field of Object.keys(totals)) totals[field] = add(totals[field], row[field]);
+        return row;
+      });
+      requireCondition(totals.votes === totalVotes, "Party-vote sum is inconsistent");
+      requireCondition(totals.totalSeats === totalSeats, "Party-seat sum is inconsistent");
+
+      return {
+        schema: raw.schema_version,
+        electionYear: raw.election_year,
+        vintage: raw.vintage,
+        publishedDate: published.label,
+        expectedDeclaration: expectedDeclaration.label,
+        source, resultsSource, totalVotes, ordinaryVotes, specialVotes,
+        nominalSeats, overhangSeats, totalSeats, majority,
+        turnoutEstimate: raw.turnout_estimate_pct,
+        parties, totals
+      };
+    }
+
+    export async function readFixture(fetcher = globalThis.fetch) {
+      let response;
+      try {
+        response = await fetcher(DATA_URL, {
+          credentials: "omit", redirect: "error", cache: "no-store",
+          headers: { Accept: "application/json" }
+        });
+      } catch {
+        throw new FixtureError("Retained fixture could not be loaded");
+      }
+      requireCondition(response.ok, "Retained fixture could not be loaded");
+      let raw;
+      try { raw = await response.json(); }
+      catch { throw new FixtureError("Retained fixture is not valid JSON"); }
+      return validateFixture(raw);
+    }
+
+    function element(tag, text) {
+      const node = document.createElement(tag);
+      if (text !== undefined) node.textContent = String(text);
+      return node;
+    }
+
+    function detail(list, label, value) {
+      const group = element("div");
+      group.append(element("dt", label), element("dd", value));
+      list.append(group);
+    }
+
+    function sourceDetail(list, label, url) {
+      const group = element("div");
+      const value = element("dd");
+      const link = element("a", url);
+      link.href = url;
+      link.rel = "noopener noreferrer";
+      value.append(link);
+      group.append(element("dt", label), value);
+      list.append(group);
+    }
+
+    function renderFixture(model, destination) {
+      const content = document.createDocumentFragment();
+      content.append(element("h2", "Recorded release metadata"));
+      const metadata = element("dl");
+      metadata.className = "metadata";
+      metadata.id = "release-metadata";
+      detail(metadata, "Recorded election year", model.electionYear);
+      detail(metadata, "Recorded vintage", "Provisional — " + model.vintage);
+      detail(metadata, "Recorded publication date", model.publishedDate);
+      detail(metadata, "Recorded expected declaration date", model.expectedDeclaration);
+      detail(metadata, "Fixture schema", model.schema);
+      detail(metadata, "Recorded turnout estimate", numberFormat.format(model.turnoutEstimate) + "%");
+      sourceDetail(metadata, "Recorded source statement — not independently checked", model.source);
+      sourceDetail(metadata, "Recorded results source — not independently checked", model.resultsSource);
+      content.append(metadata);
+
+      content.append(element("h2", "Totals recorded in the fixture"));
+      const totals = element("dl");
+      totals.className = "totals";
+      detail(totals, "Recorded valid party votes", numberFormat.format(model.totalVotes));
+      detail(totals, "Recorded ordinary votes including informal", numberFormat.format(model.ordinaryVotes));
+      detail(totals, "Recorded estimated special votes", numberFormat.format(model.specialVotes));
+      detail(totals, "Recorded total seats", numberFormat.format(model.totalSeats));
+      detail(totals, "Recorded nominal seats", numberFormat.format(model.nominalSeats));
+      detail(totals, "Recorded overhang seats", numberFormat.format(model.overhangSeats));
+      detail(totals, "Recorded majority", numberFormat.format(model.majority));
+      content.append(totals);
+
+      content.append(element("h2", "Party returns recorded in the fixture"));
+      const scroll = element("div");
+      scroll.className = "table-scroll";
+      scroll.tabIndex = 0;
+      scroll.setAttribute("role", "region");
+      scroll.setAttribute("aria-label", "Recorded party-return table");
+      const table = element("table");
+      table.id = "party-returns";
+      table.append(element("caption",
+        "Retained values after internal consistency checks; authoritative source validation is pending."));
+      const header = element("thead");
+      const headings = element("tr");
+      for (const title of ["Party", "Party votes", "Electorate seats", "List seats", "Total seats"]) {
+        const cell = element("th", title);
+        cell.scope = "col";
+        headings.append(cell);
+      }
+      header.append(headings);
+      table.append(header);
+      const body = element("tbody");
+      for (const party of model.parties) {
+        const row = element("tr");
+        const name = element("th", party.name);
+        name.scope = "row";
+        row.append(name);
+        for (const field of ["votes", "electorateSeats", "listSeats", "totalSeats"]) {
+          row.append(element("td", numberFormat.format(party[field])));
+        }
+        body.append(row);
+      }
+      table.append(body);
+      const foot = element("tfoot");
+      const sum = element("tr");
+      const label = element("th", "Sum of recorded rows");
+      label.scope = "row";
+      sum.append(label);
+      for (const field of ["votes", "electorateSeats", "listSeats", "totalSeats"]) {
+        sum.append(element("td", numberFormat.format(model.totals[field])));
+      }
+      foot.append(sum);
+      table.append(foot);
+      scroll.append(table);
+      content.append(scroll);
+      destination.replaceChildren(content);
+    }
+
+    export function validateHistory(raw, model) {
+      requireCondition(isRecord(raw), "Historical fixture must be an object");
+      requireCondition(raw.schema_version === EXPECTED_FIXTURE.schema,
+        "Unsupported historical fixture schema");
+      requireCondition(raw.nominal_seats === model.nominalSeats,
+        "Historical nominal seats differ from release fixture");
+      requireCondition(Array.isArray(raw.elections) && raw.elections.length === HISTORY_YEARS.length,
+        "Unexpected historical election count");
+      const elections = raw.elections.map(function (row, index) {
+        requireCondition(isRecord(row), "Invalid historical record");
+        const expectedYear = HISTORY_YEARS[index];
+        requireCondition(row.year === expectedYear, "Unexpected historical election year");
+        const overhangSeats = integer(row.overhang_seats, "historical overhang_seats");
+        const expectedVintage = index === HISTORY_YEARS.length - 1 ? "preliminary" : "official";
+        requireCondition(row.vintage === expectedVintage, "Unexpected historical vintage");
+        requireCondition(typeof row.source_url === "string" && !/[\u0000-\u0020\u007f]/.test(row.source_url),
+          "Invalid historical source link");
+        let parsed;
+        try { parsed = new URL(row.source_url); }
+        catch { throw new FixtureError("Invalid historical source link"); }
+        requireCondition(parsed.protocol === "https:" && SAFE_HISTORY_HOSTS.has(parsed.hostname) &&
+          !parsed.username && !parsed.password && !parsed.port && !parsed.search && !parsed.hash,
+          "Unapproved historical source link");
+        const hasHash = row.source_sha256 !== null;
+        if (hasHash) {
+          requireCondition(typeof row.source_sha256 === "string" && /^[a-f0-9]{64}$/.test(row.source_sha256),
+            "Invalid historical source hash");
+        }
+        requireCondition((row.capture_receipt === null) === (!hasHash),
+          "Historical capture receipt mismatch");
+        return {
+          year: row.year,
+          overhangSeats,
+          vintage: row.vintage,
+          sourceUrl: parsed.href,
+          publishedDate: row.published_date,
+          sourceSha256: row.source_sha256,
+          captureReceipt: row.capture_receipt
+        };
+      });
+      requireCondition(elections[6].overhangSeats === 1 && elections[9].overhangSeats === 2,
+        "Historical overhang counts mismatch");
+      const latest = elections[10];
+      requireCondition(latest.overhangSeats === model.overhangSeats &&
+        latest.publishedDate === "2026-11-07" &&
+        latest.sourceUrl === model.source &&
+        latest.sourceSha256 === null,
+        "Historical 2026 entry differs from preliminary release fixture");
+      return { schema: raw.schema_version, nominalSeats: raw.nominal_seats, elections };
+    }
+
+    export async function readHistory(model, fetcher = globalThis.fetch) {
+      let response;
+      try {
+        response = await fetcher(HISTORY_URL, {
+          credentials: "omit", redirect: "error", cache: "no-store",
+          headers: { Accept: "application/json" }
+        });
+      } catch {
+        throw new FixtureError("Historical fixture could not be loaded");
+      }
+      requireCondition(response.ok, "Historical fixture could not be loaded");
+      let raw;
+      try { raw = await response.json(); }
+      catch { throw new FixtureError("Historical fixture is not valid JSON"); }
+      return validateHistory(raw, model);
+    }
+
+    function renderHistory(history, chart, rows) {
+      const grid = element("div");
+      grid.className = "history-grid";
+      const max = Math.max(1, ...history.elections.map((row) => row.overhangSeats));
+      const rowNodes = document.createDocumentFragment();
+      for (const row of history.elections) {
+        const column = element("div");
+        column.className = "history-column";
+        const valueNode = element("span", row.overhangSeats);
+        valueNode.className = "history-value";
+        const wrap = element("div");
+        wrap.className = "history-bar-wrap";
+        const bar = element("div");
+        bar.className = "history-bar" + (row.vintage === "preliminary" ? " provisional" : "");
+        bar.style.height = (row.overhangSeats / max * 170) + "px";
+        wrap.append(bar);
+        const yearNode = element("span", row.year + (row.vintage === "preliminary" ? "*" : ""));
+        yearNode.className = "history-year";
+        column.append(valueNode, wrap, yearNode);
+        grid.append(column);
+
+        const tr = element("tr");
+        const yearCell = element("th", row.year);
+        yearCell.scope = "row";
+        const provenance = element("td");
+        const link = element("a", "Electoral Commission source");
+        link.href = row.sourceUrl;
+        link.rel = "noopener noreferrer";
+        const statusText = row.sourceSha256
+          ? " — retained source hash in " + row.captureReceipt
+          : " — source capture hash not available";
+        provenance.append(link, element("span", statusText));
+        tr.append(yearCell, element("td", row.overhangSeats), element("td", row.vintage), provenance);
+        rowNodes.append(tr);
+      }
+      chart.replaceChildren(grid);
+      rows.replaceChildren(rowNodes);
+    }
+
+    function startView() {
+      const archive = document.getElementById("archive");
+      const destination = document.getElementById("release");
+      const historySection = document.getElementById("history");
+      const historyChart = document.getElementById("chart-longitudinal-overhang");
+      const historyRows = document.getElementById("history-rows");
+      const historyStatus = document.getElementById("history-status");
+      const status = document.getElementById("load-status");
+      const reload = document.getElementById("reload");
+
+      async function load() {
+        reload.disabled = true;
+        archive.setAttribute("aria-busy", "true");
+        destination.hidden = true;
+        destination.replaceChildren();
+        historySection.hidden = true;
+        historyChart.replaceChildren();
+        historyRows.replaceChildren();
+        status.setAttribute("role", "status");
+        status.setAttribute("aria-live", "polite");
+        status.dataset.state = "loading";
+        status.textContent = "Loading the retained fixture. No values are shown until its format and arithmetic checks pass.";
+        historyStatus.textContent = "Loading historical source references…";
+        try {
+          const model = await readFixture();
+          const history = await readHistory(model);
+          renderFixture(model, destination);
+          renderHistory(history, historyChart, historyRows);
+          destination.hidden = false;
+          historySection.hidden = false;
+          status.dataset.state = "ready";
+          status.textContent = "The unverified repository fixture passed its internal format and arithmetic checks. Authoritative source validation is still pending.";
+          historyStatus.textContent = "0 seats is the baseline; *2026 is preliminary. Capture hashes exist for some, not all, historical years.";
+        } catch {
+          destination.hidden = true;
+          destination.replaceChildren();
+          historySection.hidden = true;
+          historyChart.replaceChildren();
+          historyRows.replaceChildren();
+          status.setAttribute("role", "alert");
+          status.setAttribute("aria-live", "assertive");
+          status.dataset.state = "error";
+          status.textContent = "The retained fixture is unavailable, malformed, or inconsistent. No fixture values are shown. Source validation remains pending.";
+          historyStatus.textContent = "History withheld: source fixture validation failed.";
+        } finally {
+          archive.setAttribute("aria-busy", "false");
+          reload.disabled = false;
+        }
+      }
+      reload.addEventListener("click", load);
+      void load();
+    }
+
+    if (typeof document !== "undefined") startView();
+  </script>
+</body>
+</html>

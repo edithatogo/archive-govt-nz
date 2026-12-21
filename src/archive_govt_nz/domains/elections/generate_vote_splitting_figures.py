@@ -31,6 +31,9 @@ from archive_govt_nz.domains.elections.maori_vote_splitting_engine import (
     run_sainte_lague_counterfactual,
 )
 
+if TYPE_CHECKING:
+    from matplotlib.figure import Figure
+
 # Dark theme palette matching election explorer
 BG_COLOR = "#0e1117"
 PANEL_COLOR = "#161b22"
