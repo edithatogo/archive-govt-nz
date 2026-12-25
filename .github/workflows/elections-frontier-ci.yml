@@ -40,12 +40,12 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
-          python-version: "3.12"
+          python-version: "3.15"
 
       - name: Install uv & dependencies
         run: |
           pip install uv
-          uv pip install --system pytest pytest-cov pydantic pyarrow duckdb plotly gradio xgboost scikit-learn matplotlib jsonschema huggingface_hub umap-learn polars basedpyright ruff hypothesis
+          uv pip install --system pytest pytest-cov pydantic pyarrow duckdb plotly gradio xgboost scikit-learn matplotlib "python-pptx>=1.0,<2" jsonschema huggingface_hub umap-learn polars basedpyright ruff hypothesis
 
       - name: Verify scoped maximal typing and lint policy
         run: |
@@ -77,7 +77,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
-          python-version: "3.12"
+          python-version: "3.15"
 
       - name: Install deployment dependencies
         run: |
