@@ -1,5 +1,6 @@
 """GitHub Actions safety policy contracts."""
 
+import hashlib
 import re
 from pathlib import Path
 
@@ -9,10 +10,26 @@ COMMUNITY_STANDARDS_CHECKOUT = (
     "edithatogo/repository-standards/.github/actions/"
     "community-standards@5b6741ac12f3720834ff8605eeb603fc15f7e683"
 )
+REVIEWED_MERGE_CONFLICT_REVISION = "815472862ddc38564816363f1d7d98a9a83306dd"
+# Reviewed source-only reusable workflow: blob
+# 8f05c4e0f48445c1c45da0027a9f3541a2dd49f2 at the revision above.
+# It checks out only repository-standards and bounds its single job to 12 minutes.
+# Updating this caller requires a new source review and explicit digest update.
+REVIEWED_MERGE_CONFLICT_CALLER_SHA256 = (
+    "dd7a3c925314a5f9ad4f33601e1b7963678e1dd56d84819a61847c69418ae530"
+)
 PINNED_ACTION_REFERENCE = re.compile(
     r"^\s*(?:-\s*)?uses:\s+[^@\s]+@([0-9a-f]{40})(?:\s+#.*)?\s*$"
 )
 NON_LOCAL_ACTION_REFERENCE = re.compile(r"^\s*(?:-\s*)?uses:\s+[^@\s]+@")
+
+
+def reviewed_merge_conflict_caller(text: str) -> bool:
+    """Recognize only the reviewed caller, including its permission boundaries."""
+    return (
+        hashlib.sha256(text.encode("utf-8")).hexdigest()
+        == REVIEWED_MERGE_CONFLICT_CALLER_SHA256
+    )
 
 
 def test_workflows_have_read_only_permissions_and_concurrency() -> None:
@@ -31,8 +48,65 @@ def test_workflows_have_read_only_permissions_and_concurrency() -> None:
             for job in definition.get("jobs", {}).values()
             for step in job.get("steps", [])
         )
-        assert "uses: actions/checkout@" in text or delegated_checkout
+        local_checkout = any(
+            step.get("uses", "").startswith("actions/checkout@")
+            for job in definition.get("jobs", {}).values()
+            for step in job.get("steps", [])
+        )
+        reviewed_caller = (
+            workflow.name == "merge-conflict-reconcile.yml"
+            and reviewed_merge_conflict_caller(text)
+        )
+        assert local_checkout or delegated_checkout or reviewed_caller
         assert "uses: actions/checkout@v" not in text
+
+
+def test_reviewed_conflict_caller_keeps_source_only_boundaries() -> None:
+    """The sole reusable-caller exception retains its exact reviewed contract."""
+    root = Path(__file__).parents[2]
+    text = (root / ".github/workflows/merge-conflict-reconcile.yml").read_text(
+        encoding="utf-8"
+    )
+    assert reviewed_merge_conflict_caller(text)
+    definition = yaml.safe_load(text)
+    assert definition["permissions"] == {
+        "contents": "read",
+        "pull-requests": "read",
+    }
+    assert definition["concurrency"]["cancel-in-progress"] is False
+    assert set(definition["jobs"]) == {"reconcile"}
+    job = definition["jobs"]["reconcile"]
+    assert set(job) == {"if", "uses", "with"}
+    assert job["uses"] == (
+        "edithatogo/repository-standards/.github/workflows/"
+        "reusable-merge-conflict-reconcile.yml@" + REVIEWED_MERGE_CONFLICT_REVISION
+    )
+    assert job["with"] == {"standards_revision": REVIEWED_MERGE_CONFLICT_REVISION}
+
+
+def test_conflict_caller_exception_rejects_changed_authority_or_source() -> None:
+    """Mutable, unknown, executable or more privileged callers fail closed."""
+    root = Path(__file__).parents[2]
+    text = (root / ".github/workflows/merge-conflict-reconcile.yml").read_text(
+        encoding="utf-8"
+    )
+    mutations = (
+        (REVIEWED_MERGE_CONFLICT_REVISION, "main"),
+        (REVIEWED_MERGE_CONFLICT_REVISION, "0" * 40),
+        ("contents: read", "contents: write"),
+        ("pull-requests: read", "pull-requests: write"),
+        ("cancel-in-progress: false", "cancel-in-progress: true"),
+        ("    with:", "    secrets: inherit\n    with:"),
+        ("    with:", "    timeout-minutes: 360\n    with:"),
+        ("    with:", "    steps:\n      - run: echo untrusted\n    with:"),
+        ("reusable-merge-conflict-reconcile.yml@", "unreviewed-workflow.yml@"),
+        ("github.event_name != 'workflow_run'", "true"),
+        ("permissions:\n", "permissions: write-all\n"),
+    )
+    for original, replacement in mutations:
+        assert original in text
+        assert not reviewed_merge_conflict_caller(text.replace(original, replacement))
+    assert not reviewed_merge_conflict_caller(text + "# uses: actions/checkout@main\n")
 
 
 def test_workflows_use_immutable_action_refs() -> None:
