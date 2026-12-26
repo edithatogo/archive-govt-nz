@@ -15,9 +15,16 @@ import re
 import sys
 import zipfile
 from datetime import UTC, datetime
+from http import HTTPStatus
 from pathlib import Path, PurePosixPath
-from urllib.parse import quote, urljoin, urlsplit
-from xml.etree import ElementTree as ET
+from typing import Any
+from urllib.parse import SplitResult, quote, urljoin, urlsplit
+from xml.etree.ElementTree import Element, ParseError
+
+import defusedxml.ElementTree as DefusedET
+
+MAX_MEMBERS = 2000
+LAYOUT_ROWS = 45
 
 S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -75,26 +82,32 @@ SOURCES = [
 ]
 
 
-def validate_url(url: str):
+def validate_url(url: str) -> SplitResult:
     """Allow only credential-free HTTPS on fixed public source hosts."""
     parsed = urlsplit(url)
     if (
         parsed.scheme != "https"
         or parsed.hostname not in HOSTS
-        or parsed.username
-        or parsed.password
+        or parsed.username is not None
+        or parsed.password is not None
         or parsed.query
         or parsed.fragment
         or parsed.port not in (None, 443)
     ):
-        raise ValueError("URL outside official source policy")
+        message = "URL outside official source policy"
+        raise ValueError(message)
     return parsed
 
 
-def download(url: str, maximum: int = 16_000_000):
+def download(
+    url: str, maximum: int = 16_000_000
+) -> tuple[bytes, dict[str, str | int | None]]:
     """Bound downloads and revalidate every redirect before contacting its host."""
     for _ in range(4):
         parsed = validate_url(url)
+        if parsed.hostname is None:
+            message = "source host required"
+            raise ValueError(message)
         connection = http.client.HTTPSConnection(parsed.hostname, timeout=40)
         try:
             connection.request(
@@ -109,15 +122,18 @@ def download(url: str, maximum: int = 16_000_000):
             if response.status in (301, 302, 303, 307, 308):
                 location = response.getheader("Location")
                 if not location:
-                    raise ValueError("redirect without destination")
+                    message = "redirect without destination"
+                    raise ValueError(message)
                 url = urljoin(url, location)
                 validate_url(url)
                 continue
-            if response.status != 200:
-                raise ValueError("source HTTP status " + str(response.status))
+            if response.status != HTTPStatus.OK:
+                message = "source HTTP status " + str(response.status)
+                raise ValueError(message)
             raw = response.read(maximum + 1)
             if len(raw) > maximum:
-                raise ValueError("source exceeds byte limit")
+                message = "source exceeds byte limit"
+                raise ValueError(message)
             return raw, {
                 "final_url": url,
                 "http_status": response.status,
@@ -126,42 +142,89 @@ def download(url: str, maximum: int = 16_000_000):
             }
         finally:
             connection.close()
-    raise ValueError("redirect limit exceeded")
+    message = "redirect limit exceeded"
+    raise ValueError(message)
 
 
-def workbook_cells(raw: bytes, max_expanded: int = 128_000_000):
+def _worksheet_cells(worksheet: Element, shared: list[str]) -> list[list[str | None]]:
+    """Keep cell order and formula values using exact source coordinates."""
+    cells, seen = [], set()
+    for cell in worksheet.iter("{" + S + "}c"):
+        coordinate, kind = cell.get("r"), cell.get("t", "n")
+        if (
+            not coordinate
+            or not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,6}", coordinate)
+            or coordinate in seen
+        ):
+            message = "invalid or duplicate cell coordinate"
+            raise ValueError(message)
+        seen.add(coordinate)
+        value_node, formula = (
+            cell.find("{" + S + "}v"),
+            cell.find("{" + S + "}f"),
+        )
+        value = value_node.text if value_node is not None else None
+        if kind == "s":
+            if value is None or not value.isdigit() or int(value) >= len(shared):
+                message = "invalid shared string reference"
+                raise ValueError(message)
+            value = shared[int(value)]
+        elif kind == "inlineStr":
+            value = "".join(t.text or "" for t in cell.iter("{" + S + "}t"))
+        if value is not None or formula is not None:
+            cells.append(
+                [
+                    coordinate,
+                    kind,
+                    value,
+                    formula.text if formula is not None else None,
+                ]
+            )
+    return cells
+
+
+def _validate_members(archive: zipfile.ZipFile, max_expanded: int) -> list[str]:
+    entries = archive.infolist()
+    names = [item.filename for item in entries]
+    if (
+        len(entries) > MAX_MEMBERS
+        or len(names) != len(set(names))
+        or sum(item.file_size for item in entries) > max_expanded
+    ):
+        message = "archive limits or duplicate members"
+        raise ValueError(message)
+    for name in names:
+        path = PurePosixPath(name)
+        if (
+            path.is_absolute()
+            or ".." in path.parts
+            or "\\" in name
+            or "vbaproject" in name.lower()
+            or "externallinks" in name.lower()
+        ):
+            message = "unsafe workbook component"
+            raise ValueError(message)
+    return names
+
+
+def workbook_cells(raw: bytes, max_expanded: int = 128_000_000) -> list[dict[str, Any]]:
     """Retain strings, numeric tokens, confidentiality tokens and cached formulas.
 
     This narrow OOXML reader does not evaluate formulas, infer dates/units, merge
     strata, fill missing cells, or make missing-value interpretations.
     """
     if not raw.startswith(b"PK\x03\x04"):
-        raise ValueError("not an XLSX ZIP container")
+        message = "not an XLSX ZIP container"
+        raise ValueError(message)
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
-        entries = archive.infolist()
-        names = [item.filename for item in entries]
-        if (
-            len(entries) > 2000
-            or len(names) != len(set(names))
-            or sum(item.file_size for item in entries) > max_expanded
-        ):
-            raise ValueError("archive limits or duplicate members")
-        for name in names:
-            path = PurePosixPath(name)
-            if (
-                path.is_absolute()
-                or ".." in path.parts
-                or "\\" in name
-                or "vbaproject" in name.lower()
-                or "externallinks" in name.lower()
-            ):
-                raise ValueError("unsafe workbook component")
+        names = _validate_members(archive, max_expanded)
 
-        def xml(name):
+        def xml(name: str) -> Element:
             payload = archive.read(name)
             if b"<!DOCTYPE" in payload.upper() or b"<!ENTITY" in payload.upper():
-                raise ValueError("DTD/entity content prohibited")
-            return ET.fromstring(payload)
+                message = "DTD/entity content prohibited"
+                raise ValueError(message)
+            return DefusedET.fromstring(payload, forbid_dtd=True)
 
         shared = []
         if "xl/sharedStrings.xml" in names:
@@ -171,50 +234,23 @@ def workbook_cells(raw: bytes, max_expanded: int = 128_000_000):
             ]
         relations = {r.get("Id"): r for r in xml("xl/_rels/workbook.xml.rels")}
         result = []
-        for sheet in xml("xl/workbook.xml").find("{" + S + "}sheets"):
+        sheets = xml("xl/workbook.xml").find("{" + S + "}sheets")
+        if sheets is None:
+            message = "missing workbook sheets"
+            raise ValueError(message)
+        for sheet in sheets:
             relation = relations[sheet.get("{" + R + "}id")]
             if relation.get("TargetMode") == "External":
-                raise ValueError("external worksheet prohibited")
+                message = "external worksheet prohibited"
+                raise ValueError(message)
             target = relation.get("Target", "")
             path = target.lstrip("/") if target.startswith("/xl/") else "xl/" + target
             if ".." in PurePosixPath(path).parts or not path.startswith(
                 "xl/worksheets/"
             ):
-                raise ValueError("invalid worksheet target")
-            cells, seen = [], set()
-            for cell in xml(path).iter("{" + S + "}c"):
-                coordinate, kind = cell.get("r"), cell.get("t", "n")
-                if (
-                    not coordinate
-                    or not re.fullmatch(r"[A-Z]{1,3}[1-9][0-9]{0,6}", coordinate)
-                    or coordinate in seen
-                ):
-                    raise ValueError("invalid or duplicate cell coordinate")
-                seen.add(coordinate)
-                value_node, formula = (
-                    cell.find("{" + S + "}v"),
-                    cell.find("{" + S + "}f"),
-                )
-                value = value_node.text if value_node is not None else None
-                if kind == "s":
-                    if (
-                        value is None
-                        or not value.isdigit()
-                        or int(value) >= len(shared)
-                    ):
-                        raise ValueError("invalid shared string reference")
-                    value = shared[int(value)]
-                elif kind == "inlineStr":
-                    value = "".join(t.text or "" for t in cell.iter("{" + S + "}t"))
-                if value is not None or formula is not None:
-                    cells.append(
-                        [
-                            coordinate,
-                            kind,
-                            value,
-                            formula.text if formula is not None else None,
-                        ]
-                    )
+                message = "invalid worksheet target"
+                raise ValueError(message)
+            cells = _worksheet_cells(xml(path), shared)
             result.append(
                 {
                     "name": sheet.get("name"),
@@ -225,6 +261,12 @@ def workbook_cells(raw: bytes, max_expanded: int = 128_000_000):
         return result
 
 
+def _check_original(raw: bytes) -> None:
+    if not raw.startswith(b"PK\x03\x04"):
+        message = "not an XLSX original"
+        raise ValueError(message)
+
+
 def capture(output: Path) -> dict:
     """Preserve originals and cell extracts; report failures without leaking bodies."""
     output.mkdir(parents=True, exist_ok=False)
@@ -233,8 +275,7 @@ def capture(output: Path) -> dict:
         record = dict(spec)
         try:
             raw, headers = download(spec["url"])
-            if not raw.startswith(b"PK\x03\x04"):
-                raise ValueError("not an XLSX original")
+            _check_original(raw)
             identity = hashlib.sha256(raw).hexdigest()
             (output / (spec["id"] + ".xlsx")).write_bytes(raw)
             record.update(headers)
@@ -281,7 +322,7 @@ def capture(output: Path) -> dict:
                     sample = [
                         c
                         for c in sheet["cells"]
-                        if int(re.sub(r"[A-Z]", "", c[0])) <= 45
+                        if int(re.sub(r"[A-Z]", "", c[0])) <= LAYOUT_ROWS
                     ][:300]
                     print(
                         "LAYOUT "
@@ -296,7 +337,7 @@ def capture(output: Path) -> dict:
             OSError,
             ValueError,
             KeyError,
-            ET.ParseError,
+            ParseError,
             zipfile.BadZipFile,
             http.client.HTTPException,
         ) as error:
@@ -314,12 +355,16 @@ def capture(output: Path) -> dict:
         "schema_version": "soc-official-capture-v1",
         "runtime": sys.version,
         "records": records,
-        "interpretation": "source-native cells; not statistically normalised or join-qualified",
+        "interpretation": (
+            "source-native cells; not statistically normalised or join-qualified"
+        ),
         "rights_evidence": [
             "https://www.stats.govt.nz/about-us/copyright/",
             "https://www.parliament.nz/Copyright",
         ],
-        "original_policy": "new isolated public-source capture; no existing archive replaced",
+        "original_policy": (
+            "new isolated public-source capture; no existing archive replaced"
+        ),
         "publication": "GitHub workflow artifact only; no HF dataset/Space deployment",
     }
     (output / "manifest.json").write_text(

@@ -38,6 +38,7 @@ class Coverage:
     panel_sha256: str | None = None
 
     def __post_init__(self) -> None:
+        """Verify that each recorded lifecycle stage has its prerequisites."""
         text(self.source_id, "source identity")
         require(type(self.known_present) is bool, "invalid presence flag")
         prerequisite = self.known_present
@@ -257,7 +258,8 @@ def verify_readback(
         "invalid manifest schema",
     )
     assets = manifest.get("assets")
-    require(isinstance(assets, list) and len(assets) == 3, "invalid asset manifest")
+    if not isinstance(assets, list) or len(assets) != 3:
+        raise ValueError("invalid asset manifest")
     names = set()
     for asset in assets:
         require(
@@ -293,10 +295,8 @@ def select_release(
 ) -> dict[str, object]:
     """Recommend a locally verified bundle; never mutate an active publication pointer."""
     if previous is not None:
-        require(
-            previous_manifest_sha256 is not None,
-            "independent previous manifest required",
-        )
+        if previous_manifest_sha256 is None:
+            raise ValueError("independent previous manifest required")
         verify_readback(previous, expected_manifest_sha256=previous_manifest_sha256)
     try:
         verify_readback(candidate, expected_manifest_sha256=expected_manifest_sha256)

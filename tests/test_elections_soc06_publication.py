@@ -10,7 +10,7 @@ from importlib import import_module
 import pytest
 
 from archive_govt_nz.domains.elections.soc_contracts import Cell, Series, Source
-from archive_govt_nz.domains.elections.soc_joins import join_exact
+from archive_govt_nz.domains.elections.soc_joins import Panel, join_exact
 
 WHEN = datetime(2026, 11, 16, tzinfo=UTC)
 CODE = "a" * 40
@@ -33,7 +33,7 @@ def panel():
         datetime(2024, 1, 1, tzinfo=UTC),
         datetime(2024, 1, 2, tzinfo=UTC),
         "synthetic",
-        True,
+        synthetic=True,
     )
     x = Series(
         "income",
@@ -52,12 +52,15 @@ def panel():
         metric="turnout",
         unit="percent",
         measure_kind="rate",
-        cells=tuple(replace(c, value=c.value * 2) for c in x.cells),
+        cells=tuple(
+            replace(c, value=c.value * 2 if c.value is not None else None)
+            for c in x.cells
+        ),
     )
     return join_exact(x, y, as_of=WHEN, allow_synthetic=True)
 
 
-def bundle(subject=None):
+def bundle(subject: Panel | None = None):
     return api().build_bundle(
         subject or panel(),
         validated_at=WHEN,
@@ -67,7 +70,7 @@ def bundle(subject=None):
     )
 
 
-def test_bundle_is_byte_reproducible_and_explicitly_not_deployed():
+def test_bundle_is_byte_reproducible_and_explicitly_not_deployed() -> None:
     a, b = bundle(), bundle()
     assert a.files == b.files
     assert a.manifest_sha256 == b.manifest_sha256
@@ -80,7 +83,7 @@ def test_bundle_is_byte_reproducible_and_explicitly_not_deployed():
     assert doc["deployed_at"] is None
 
 
-def test_synthetic_bundle_requires_explicit_optin():
+def test_synthetic_bundle_requires_explicit_optin() -> None:
     with pytest.raises(ValueError, match="synthetic"):
         api().build_bundle(
             panel(),
@@ -90,7 +93,7 @@ def test_synthetic_bundle_requires_explicit_optin():
         )
 
 
-def test_successful_readback_is_not_a_deployment_attestation():
+def test_successful_readback_is_not_a_deployment_attestation() -> None:
     b = bundle()
     result = api().verify_readback(
         dict(b.files), expected_manifest_sha256=b.manifest_sha256
@@ -101,7 +104,7 @@ def test_successful_readback_is_not_a_deployment_attestation():
 
 
 @pytest.mark.parametrize("mutation", ["data", "manifest", "extra", "missing"])
-def test_readback_fails_on_tamper_extra_or_missing_assets(mutation):
+def test_readback_fails_on_tamper_extra_or_missing_assets(mutation: str) -> None:
     b = bundle()
     files = dict(b.files)
     if mutation == "data":
@@ -112,42 +115,52 @@ def test_readback_fails_on_tamper_extra_or_missing_assets(mutation):
         files["legacy.html"] = b"old content"
     else:
         del files["table.csv"]
-    with pytest.raises(ValueError):
+    with pytest.raises(
+        ValueError,
+        match=r"bundle inventory mismatch|manifest digest mismatch|asset byte parity failure",
+    ):
         api().verify_readback(files, expected_manifest_sha256=b.manifest_sha256)
 
 
-def test_html_escapes_untrusted_geography_and_metric_text():
+def test_html_escapes_untrusted_geography_and_metric_text() -> None:
     p = panel()
     malicious = "<img src=x onerror=alert(1)>"
     x = replace(
         p.indicator,
         metric=malicious,
-        cells=(replace(p.indicator.cells[0], geography_id=malicious),)
-        + p.indicator.cells[1:],
+        cells=(
+            replace(p.indicator.cells[0], geography_id=malicious),
+            *p.indicator.cells[1:],
+        ),
     )
     y = replace(
         p.outcome,
-        cells=(replace(p.outcome.cells[0], geography_id=malicious),)
-        + p.outcome.cells[1:],
+        cells=(
+            replace(p.outcome.cells[0], geography_id=malicious),
+            *p.outcome.cells[1:],
+        ),
     )
     rendered = dict(bundle(replace(p, indicator=x, outcome=y)).files)[
         "table.html"
     ].decode()
     assert "<img" not in rendered
     assert "&lt;img" in rendered
-    assert "<caption>" in rendered and 'scope="col"' in rendered
+    assert "<caption>" in rendered
+    assert 'scope="col"' in rendered
 
 
-def test_csv_text_cells_cannot_execute_spreadsheet_formula():
+def test_csv_text_cells_cannot_execute_spreadsheet_formula() -> None:
     p = panel()
     x = replace(
         p.indicator,
-        cells=(replace(p.indicator.cells[0], geography_id="=1+1"),)
-        + p.indicator.cells[1:],
+        cells=(
+            replace(p.indicator.cells[0], geography_id="=1+1"),
+            *p.indicator.cells[1:],
+        ),
     )
     y = replace(
         p.outcome,
-        cells=(replace(p.outcome.cells[0], geography_id="=1+1"),) + p.outcome.cells[1:],
+        cells=(replace(p.outcome.cells[0], geography_id="=1+1"), *p.outcome.cells[1:]),
     )
     result = bundle(replace(p, indicator=x, outcome=y))
     csv = dict(result.files)["table.csv"].decode()
@@ -160,18 +173,20 @@ def test_csv_text_cells_cannot_execute_spreadsheet_formula():
     )
 
 
-def test_missing_values_are_blank_not_zero_in_export():
+def test_missing_values_are_blank_not_zero_in_export() -> None:
     p = panel()
     x = replace(
         p.indicator,
-        cells=(replace(p.indicator.cells[0], value=None, status="suppressed"),)
-        + p.indicator.cells[1:],
+        cells=(
+            replace(p.indicator.cells[0], value=None, status="suppressed"),
+            *p.indicator.cells[1:],
+        ),
     )
     table = dict(bundle(replace(p, indicator=x)).files)["table.csv"].decode()
     assert "0,,suppressed,0,observed,indicator_suppressed" in table
 
 
-def test_validation_time_cannot_precede_panel_asof():
+def test_validation_time_cannot_precede_panel_asof() -> None:
     with pytest.raises(ValueError, match="validation"):
         api().build_bundle(
             panel(),
@@ -182,7 +197,7 @@ def test_validation_time_cannot_precede_panel_asof():
         )
 
 
-def test_unknown_source_state_does_not_become_absence():
+def test_unknown_source_state_does_not_become_absence() -> None:
     p = api()
     assert p.Coverage("s").state == "unknown"
     assert p.Coverage("s", known_present=True).state == "archived_unverified"
@@ -192,16 +207,22 @@ def test_unknown_source_state_does_not_become_absence():
     )
 
 
-def test_lifecycle_requires_prior_evidence_and_does_not_claim_serving():
+def test_lifecycle_requires_prior_evidence_and_does_not_claim_serving() -> None:
     p = api()
     with pytest.raises(ValueError, match="prerequisite"):
         p.Coverage("s", panel_sha256="b" * 64)
-    evidence = p.Coverage("s", True, "a" * 64, "b" * 64, "c" * 64)
+    evidence = p.Coverage(
+        "s",
+        known_present=True,
+        original_sha256="a" * 64,
+        normalised_sha256="b" * 64,
+        panel_sha256="c" * 64,
+    )
     assert evidence.state == "joined_not_published"
     assert evidence.public()["served_revision"] is None
 
 
-def test_operational_freshness_separate_from_census_age():
+def test_operational_freshness_separate_from_census_age() -> None:
     p = api()
     assert p.freshness(None, now=WHEN, maximum_age=timedelta(days=1)) == "unknown"
     assert (
@@ -216,7 +237,7 @@ def test_operational_freshness_separate_from_census_age():
         p.freshness(WHEN + timedelta(days=1), now=WHEN, maximum_age=timedelta(days=1))
 
 
-def test_release_selection_preserves_last_good_on_bad_candidate():
+def test_release_selection_preserves_last_good_on_bad_candidate() -> None:
     b = bundle()
     previous = dict(b.files)
     broken = dict(b.files)
@@ -232,11 +253,11 @@ def test_release_selection_preserves_last_good_on_bad_candidate():
     assert selected["published"] is False
 
 
-def test_invalid_previous_release_is_not_called_last_good():
+def test_invalid_previous_release_is_not_called_last_good() -> None:
     b = bundle()
     broken = dict(b.files)
     broken["data.json"] = b"corrupt"
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="asset byte parity failure"):
         api().select_release(
             broken,
             broken,
@@ -245,7 +266,7 @@ def test_invalid_previous_release_is_not_called_last_good():
         )
 
 
-def test_last_good_requires_an_independent_previous_pin():
+def test_last_good_requires_an_independent_previous_pin() -> None:
     b = bundle()
     with pytest.raises(ValueError, match="previous manifest"):
         api().select_release(
@@ -253,12 +274,13 @@ def test_last_good_requires_an_independent_previous_pin():
         )
 
 
-def test_bad_candidate_without_last_good_holds_without_publishing():
+def test_bad_candidate_without_last_good_holds_without_publishing() -> None:
     b = bundle()
     broken = dict(b.files)
     broken["data.json"] = b"corrupt"
     result = api().select_release(
         None, broken, expected_manifest_sha256=b.manifest_sha256
     )
-    assert result["selection"] == "hold" and result["files"] is None
+    assert result["selection"] == "hold"
+    assert result["files"] is None
     assert result["published"] is False

@@ -15,37 +15,46 @@ from collections import defaultdict
 from decimal import Decimal
 from pathlib import Path
 
+from soc_source_binding import verify_bound_capture
+
+ELECTORATES = 72
+AGE_STRATA = 11
+MAX_NUMERIC_CHARS = 80
+SUPPRESSED = "..C"
 TURNOUT_SHA = "ecf32160d7aa7a024861bd402877f2eacd11a1a5308eac385f2948447c1a78be"
 
 
-def require(condition, message):
+def require(condition: object, message: str) -> None:
     """Fail with a bounded diagnostic rather than silently reinterpret a source."""
     if not condition:
         raise ValueError(message)
 
 
-def cells(sheet):
+def cells(sheet: dict) -> dict[str, list]:
     """Index unique original cell coordinates without loss of cached formula data."""
     indexed = {c[0]: c for c in sheet["cells"]}
     require(len(indexed) == len(sheet["cells"]), "duplicate cell coordinate")
     return indexed
 
 
-def number(cell):
+def number(cell: list | None) -> tuple[str | None, str, str | None]:
     """Preserve the source's confidentiality marker and exact decimal token."""
     if cell is None or cell[2] in (None, ""):
         return None, "missing", None
     require(cell[3] is None, "formula requires separate source review")
     token = str(cell[2])
-    if token == "..C":
+    if token == SUPPRESSED:
         return None, "suppressed", token
-    require(cell[1] == "n" and len(token) <= 80, "unexpected source value type")
+    require(
+        cell[1] == "n" and len(token) <= MAX_NUMERIC_CHARS,
+        "unexpected source value type",
+    )
     value = Decimal(token)
     require(value.is_finite(), "nonfinite source number")
     return str(value), "observed", token
 
 
-def normalise_census(extract, profile):
+def normalise_census(extract: dict, profile: dict) -> list[dict]:
     """Produce long-form observations with exact cell, header and population lineage."""
     require(
         extract["source_sha256"] == profile["source_sha256"],
@@ -121,7 +130,10 @@ def normalise_census(extract, profile):
                         "value": numeric,
                         "raw_token": token,
                         "status": status,
-                        "quality_note": "Published Census confidentiality perturbation retained; counts need not add exactly.",
+                        "quality_note": (
+                            "Published Census confidentiality perturbation "
+                            "retained; counts need not add exactly."
+                        ),
                         "synthetic": False,
                     }
                 )
@@ -130,7 +142,7 @@ def normalise_census(extract, profile):
     return rows
 
 
-def normalise_turnout(extract):
+def normalise_turnout(extract: dict) -> tuple[list[dict], dict]:
     """Parse the actual 2023 age table and reconcile voters/nonvoters/enrolled."""
     require(extract["source_sha256"] == TURNOUT_SHA, "turnout source identity mismatch")
     sheet = next(
@@ -162,13 +174,15 @@ def normalise_turnout(extract):
         values = []
         for col in ("D", "F", "H"):
             raw, status, _ = number(indexed[col + row])
+            if raw is None or status != "observed":
+                message = "invalid turnout count"
+                raise ValueError(message)
+            count = Decimal(raw)
             require(
-                status == "observed"
-                and Decimal(raw) >= 0
-                and Decimal(raw) == Decimal(raw).to_integral_value(),
+                count >= 0 and count == count.to_integral_value(),
                 "invalid turnout count",
             )
-            values.append(int(raw))
+            values.append(int(count))
         voters, nonvoters, enrolled = values
         require(
             voters + nonvoters == enrolled and enrolled > 0,
@@ -201,12 +215,16 @@ def normalise_turnout(extract):
                 "sheet": sheet["name"],
                 "source_row": int(row),
                 "population": "registered_electors_at_election_day_roll_closure",
-                "voters_definition": "identified electors who cast or attempted to cast a vote; not identical to valid ballots",
+                "voters_definition": (
+                    "identified electors who cast or attempted to cast a vote; not "
+                    "identical to valid ballots"
+                ),
                 "synthetic": False,
             }
         )
     require(
-        len(identities) == 72 and all(len(v) == 11 for v in by_electorate.values()),
+        len(identities) == ELECTORATES
+        and all(len(v) == AGE_STRATA for v in by_electorate.values()),
         "incomplete electorate/age cohort",
     )
     totals = {
@@ -226,14 +244,12 @@ def normalise_turnout(extract):
     }
 
 
-def verify_capture(directory, manifest):
+def verify_capture(directory: Path, manifest: dict) -> None:
     """Bind the exact original/extract cohort independently of its mutable manifest."""
-    from soc_source_binding import verify_bound_capture
-
     verify_bound_capture(directory, manifest)
 
 
-def load_profiles(path):
+def load_profiles(path: Path) -> dict:
     """Expand a deduplicated explicit header-profile library."""
     library = json.loads(path.read_text())
     require(
@@ -251,7 +267,7 @@ def load_profiles(path):
     }
 
 
-def write_outputs(originals, profile_path, output):
+def write_outputs(originals: Path, profile_path: Path, output: Path) -> None:
     """Create reproducible long-form CSV/JSON and a processing receipt; no overwrite."""
     manifest = json.loads((originals / "manifest.json").read_text())
     verify_capture(originals, manifest)
@@ -283,8 +299,13 @@ def write_outputs(originals, profile_path, output):
         "turnout": summary,
         "profiles_sha256": hashlib.sha256(profile_path.read_bytes()).hexdigest(),
         "status": "source_normalised_not_dashboard_published",
-        "source_publication_dates": "unknown; compilation and capture dates retained separately",
-        "universe_caution": "Māori Census tables concern Māori-descent residents, not Māori-roll electors; household subset definitions require further review",
+        "source_publication_dates": (
+            "unknown; compilation and capture dates retained separately"
+        ),
+        "universe_caution": (
+            "Māori Census tables concern Māori-descent residents, not Māori-roll "
+            "electors; household subset definitions require further review"
+        ),
         "outputs": {
             p.name: hashlib.sha256(p.read_bytes()).hexdigest()
             for p in sorted(output.iterdir())

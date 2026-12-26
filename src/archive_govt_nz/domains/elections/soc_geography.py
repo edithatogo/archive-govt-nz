@@ -43,6 +43,7 @@ class Weight:
     fraction: Decimal
 
     def __post_init__(self) -> None:
+        """Check the source, destination and allocation fraction."""
         text(self.source_id, "source area")
         text(self.target_id, "target area")
         decimal_text(self.fraction)
@@ -63,6 +64,7 @@ class Crosswalk:
     weights: tuple[Weight, ...]
 
     def __post_init__(self) -> None:
+        """Verify the mapping identities, validity dates and weight totals."""
         require(
             self.source_system in GEOGRAPHIES and self.target_system in GEOGRAPHIES,
             "invalid geography system",

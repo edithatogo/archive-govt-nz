@@ -18,7 +18,7 @@ def api():
         pytest.fail("SOC03 implementation missing")
 
 
-def source(identity="values"):
+def source(identity: str = "values"):
     return Source(
         identity,
         "https://example.org/table",
@@ -28,7 +28,7 @@ def source(identity="values"):
         datetime(2024, 1, 1, tzinfo=UTC),
         datetime(2024, 1, 2, tzinfo=UTC),
         "synthetic-rights",
-        True,
+        synthetic=True,
     )
 
 
@@ -68,7 +68,7 @@ def crosswalk():
     )
 
 
-def test_weighted_counts_conserve_total_and_are_labelled_estimates():
+def test_weighted_counts_conserve_total_and_are_labelled_estimates() -> None:
     output = api().allocate_counts(counts(), crosswalk())
     assert [c.value for c in output.series.cells] == [Decimal(75), Decimal(45)]
     assert output.source_total == output.target_total == Decimal(120)
@@ -79,7 +79,7 @@ def test_weighted_counts_conserve_total_and_are_labelled_estimates():
     assert "rounded" in output.series.cells[1].flags
 
 
-def test_fractional_counts_are_not_misrepresented_as_observed():
+def test_fractional_counts_are_not_misrepresented_as_observed() -> None:
     s = replace(
         counts(), cells=(Cell("a", Decimal(3), "observed", "r1"), counts().cells[1])
     )
@@ -88,7 +88,7 @@ def test_fractional_counts_are_not_misrepresented_as_observed():
     assert result.series.cells[0].status == "estimated"
 
 
-def test_suppressed_component_suppresses_each_affected_target_and_totals():
+def test_suppressed_component_suppresses_each_affected_target_and_totals() -> None:
     s = replace(
         counts(), cells=(Cell("a", None, "suppressed", "row:1"), counts().cells[1])
     )
@@ -102,12 +102,12 @@ def test_suppressed_component_suppresses_each_affected_target_and_totals():
 
 
 @pytest.mark.parametrize("kind", ["median", "mean", "rate", "index"])
-def test_nonadditive_measures_cannot_be_spatially_averaged(kind):
+def test_nonadditive_measures_cannot_be_spatially_averaged(kind: str) -> None:
     with pytest.raises(ValueError, match="count"):
         api().allocate_counts(replace(counts(), measure_kind=kind), crosswalk())
 
 
-def test_population_and_boundary_mismatch_rejected():
+def test_population_and_boundary_mismatch_rejected() -> None:
     for s in [
         replace(counts(), universe="households"),
         replace(counts(), boundary_vintage="2020"),
@@ -116,7 +116,7 @@ def test_population_and_boundary_mismatch_rejected():
             api().allocate_counts(s, crosswalk())
 
 
-def test_weight_sums_and_duplicate_edges_rejected():
+def test_weight_sums_and_duplicate_edges_rejected() -> None:
     g = api()
     w = crosswalk()
     with pytest.raises(ValueError, match="weights"):
@@ -129,12 +129,12 @@ def test_weight_sums_and_duplicate_edges_rejected():
 
 
 @pytest.mark.parametrize("weight", [Decimal(-1), Decimal("1.1"), Decimal("NaN")])
-def test_invalid_weights_rejected(weight):
-    with pytest.raises(ValueError):
+def test_invalid_weights_rejected(weight: Decimal) -> None:
+    with pytest.raises(ValueError, match=r"invalid weight|invalid decimal"):
         api().Weight("a", "X", weight)
 
 
-def test_national_or_general_to_maori_broadcast_rejected():
+def test_national_or_general_to_maori_broadcast_rejected() -> None:
     w = crosswalk()
     with pytest.raises(ValueError, match="disaggregation"):
         replace(w, source_system="national")
@@ -142,12 +142,12 @@ def test_national_or_general_to_maori_broadcast_rejected():
         replace(w, source_system="general_electorate", target_system="maori_electorate")
 
 
-def test_unmatched_source_geographies_do_not_disappear():
+def test_unmatched_source_geographies_do_not_disappear() -> None:
     with pytest.raises(ValueError, match="coverage"):
         api().allocate_counts(replace(counts(), cells=counts().cells[:1]), crosswalk())
 
 
-def test_rate_uses_counts_and_quality_not_mean_of_percentages():
+def test_rate_uses_counts_and_quality_not_mean_of_percentages() -> None:
     numerator = counts()
     denominator = replace(
         numerator,
@@ -166,7 +166,7 @@ def test_rate_uses_counts_and_quality_not_mean_of_percentages():
     assert set(result.lineage) == {numerator.digest, denominator.digest}
 
 
-def test_zero_denominator_and_impossible_rate_are_unavailable():
+def test_zero_denominator_and_impossible_rate_are_unavailable() -> None:
     numerator = counts()
     denominator = replace(
         numerator,
@@ -184,7 +184,7 @@ def test_zero_denominator_and_impossible_rate_are_unavailable():
     assert "numerator_exceeds_denominator" in result.cells[1].flags
 
 
-def test_rates_require_declared_denominator_and_same_statistical_universe():
+def test_rates_require_declared_denominator_and_same_statistical_universe() -> None:
     n = counts()
     d = replace(n, metric="total")
     with pytest.raises(ValueError, match="denominator"):

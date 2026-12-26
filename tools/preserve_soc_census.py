@@ -1,4 +1,4 @@
-"""Manually approved, content-addressed preservation of official Stats NZ Census originals.
+"""Preserve approved Stats NZ Census originals by content address.
 
 Never uploads Electoral Commission sources or changes election/HF dashboard state.
 Default mode is offline dry-run. A successful upload requires independent readback.
@@ -13,6 +13,9 @@ import os
 import re
 from pathlib import Path
 
+lazy from huggingface_hub import HfApi, hf_hub_download
+
+MAX_BYTES = 16_000_000
 REPO = "edithatogo/archive-govt-nz-global"
 SOURCES = {
     "census2023_general_2020": {
@@ -34,7 +37,7 @@ SOURCES = {
 }
 
 
-def check(condition: bool, message: str) -> None:
+def check(condition: object, message: str) -> None:
     """Keep an unambiguous refusal reason without exposing secrets."""
     if not condition:
         raise ValueError(message)
@@ -76,7 +79,7 @@ def plan_preservation(root: Path) -> list[dict[str, object]]:
         blob = subject.read_bytes()
         check(
             len(blob) == row.get("bytes")
-            and len(blob) < 16_000_000
+            and len(blob) < MAX_BYTES
             and hashlib.sha256(blob).hexdigest() == spec["sha256"],
             "original byte length/hash differs from pinned source",
         )
@@ -107,7 +110,6 @@ def publish(
     """Upload only after explicit rights approval and independently verify HF bytes."""
     check(approved is True, "source rights approval required")
     check(bool(token), "HF upload token required")
-    from huggingface_hub import HfApi, hf_hub_download
 
     api = HfApi(token=token)
     receipts = []
@@ -123,7 +125,10 @@ def publish(
                 path_in_repo=key,
                 repo_id=REPO,
                 repo_type="dataset",
-                commit_message="data(soc): preserve Stats NZ CC-BY-4.0 Census original by content hash",
+                commit_message=(
+                    "data(soc): preserve Stats NZ CC-BY-4.0 Census original by "
+                    "content hash"
+                ),
             )
             state = "newly_uploaded_verified"
         remote = hf_hub_download(

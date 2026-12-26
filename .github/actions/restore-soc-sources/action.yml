@@ -1,0 +1,20 @@
+name: Restore pinned electoral workbooks
+description: Check all six original files and extracted cells against the retained source pins.
+runs:
+  using: composite
+  steps:
+    - name: Reuse the exact workbook cohort
+      id: originals
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: build/soc-official-originals
+        key: soc-official-${{ hashFiles('tools/soc_source_binding.py', 'tools/capture_soc_sources.py') }}
+    - name: Recover missing originals from the registered public sources
+      if: steps.originals.outputs.cache-hit != 'true'
+      shell: bash
+      run: uv run --locked python -u tools/capture_soc_sources.py --output build/soc-official-originals
+    - name: Verify original bytes, extracted cells and geographic boundaries
+      shell: bash
+      env:
+        SOC_ORIGINALS: build/soc-official-originals
+      run: uv run --locked python tools/verify_soc_source_binding.py -v
