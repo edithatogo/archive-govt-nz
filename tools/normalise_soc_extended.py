@@ -78,6 +78,12 @@ ALIASES = {
 }
 
 
+AGE_HEADER_ROW = 3
+FIRST_TURNOUT_ROW = 6
+ELECTORATES = 72
+DETAILED_TABLE = 2
+
+
 def cell_index(sheet: dict[str, Any]) -> dict[str, list[Any]]:
     """Reject repeated native coordinates instead of overwriting an observation."""
     cells = sheet["cells"]
@@ -118,6 +124,23 @@ def footnotes(
     return result
 
 
+def _category(
+    family: str, column: str, leaf: str, *, dimensional: bool
+) -> tuple[str | None, str]:
+    """Preserve parent labels only for the two-level dwelling layout."""
+    if not dimensional:
+        return (leaf if family == "dwelling_occupancy" else None), leaf
+    if column in "BCD":
+        parent = "Dwelling Under Construction"
+    elif column in "EFG":
+        parent = "Occupied Dwelling"
+    elif column in "HIJ":
+        parent = "Unoccupied Dwelling"
+    else:
+        parent = "All dwellings"
+    return parent, parent + " / " + leaf
+
+
 def census_rows(
     source_id: str, extract: dict[str, Any], record: dict[str, Any]
 ) -> list[dict[str, Any]]:
@@ -138,7 +161,7 @@ def census_rows(
     age_names = {
         c[2]
         for c in sheets["Age"]["cells"]
-        if re.fullmatch(r"A\d+", c[0]) and int(c[0][1:]) > 3
+        if re.fullmatch(r"A\d+", c[0]) and int(c[0][1:]) > AGE_HEADER_ROW
     }
     output = []
     families_seen = set()
@@ -199,21 +222,9 @@ def census_rows(
                 )
             )
             for column, leaf in heads.items():
-                parent = None
-                if family == "dwelling_occupancy":
-                    if dimensional:
-                        parent = (
-                            "Dwelling Under Construction"
-                            if column in "BCD"
-                            else "Occupied Dwelling"
-                            if column in "EFG"
-                            else "Unoccupied Dwelling"
-                            if column in "HIJ"
-                            else "All dwellings"
-                        )
-                    else:
-                        parent = leaf
-                category = parent + " / " + leaf if dimensional else leaf
+                parent, category = _category(
+                    family, column, leaf, dimensional=dimensional
+                )
                 coordinate = column + row_number
                 cell = indexed.get(coordinate)
                 value, status = number(cell)
@@ -250,7 +261,9 @@ def census_rows(
                         "geography_name": name,
                         "source_geography_name": raw_name,
                         "area_role": role,
-                        "geography_alias_evidence": "explicit within-workbook Age-reference spelling"
+                        "geography_alias_evidence": (
+                            "explicit within-workbook Age-reference spelling"
+                        )
                         if raw_name != name
                         else None,
                         "sheet": sheet_name,
@@ -281,7 +294,11 @@ def census_rows(
                         "source_licence_note": licence,
                         "electoral_roll_population": False,
                         "synthetic": False,
-                        "quality_note": "Original Census rounding/suppression preserved; totals and subcategories must not be summed indiscriminately.",
+                        "quality_note": (
+                            "Original Census rounding/suppression preserved; "
+                            "totals and subcategories must not be summed "
+                            "indiscriminately."
+                        ),
                     }
                 )
     keys = [(r["sheet"], r["geography_name"], r["category"]) for r in output]
@@ -290,7 +307,7 @@ def census_rows(
 
 
 def build_census(originals: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """Use only the verified retained cohort; no live query or automatic schema inference."""
+    """Use only retained sources with verified layouts and identities."""
     manifest = json.loads((originals / "manifest.json").read_text())
     binding = verify_bound_capture(originals, manifest)
     records = {r["id"]: r for r in manifest["records"]}
@@ -315,8 +332,62 @@ def build_census(originals: Path) -> tuple[list[dict[str, Any]], dict[str, Any]]
     }
 
 
+def _observed(cell: list[Any] | None, label: str) -> str:
+    value, state = number(cell)
+    if value is None or state != "observed":
+        message = "missing " + label
+        raise ValueError(message)
+    return value
+
+
+def _turnout_values(
+    indexed: dict[str, list[Any]],
+    row: str,
+    count_cols: tuple[str, str, str],
+    *,
+    detailed: bool,
+) -> tuple[int, int, int, str, str]:
+    """Reconcile counts and both independently published ratios for one row."""
+    counts = []
+    for column in count_cols:
+        dec = Decimal(_observed(indexed.get(column + row), "turnout count"))
+        require(dec >= 0 and dec == dec.to_integral_value(), "invalid turnout count")
+        counts.append(int(dec))
+    voters, nonvoters, enrolled = counts
+    require(
+        voters + nonvoters == enrolled and enrolled > 0, "turnout conservation failure"
+    )
+    rate_col, nonvoter_col = ("F", "H") if detailed else ("E", "G")
+    ratio = _observed(indexed.get(rate_col + row), "turnout ratio")
+    nonvoter_ratio = _observed(indexed.get(nonvoter_col + row), "nonvoter ratio")
+    with localcontext() as context:
+        context.prec = 40
+        require(
+            abs(Decimal(ratio) - Decimal(voters) / enrolled) < Decimal("1e-12"),
+            "turnout ratio mismatch",
+        )
+        require(
+            abs(Decimal(nonvoter_ratio) - Decimal(nonvoters) / enrolled)
+            < Decimal("1e-12"),
+            "nonvoter ratio mismatch",
+        )
+        percentage = format(Decimal(100) * voters / enrolled, ".12f")
+    return voters, nonvoters, enrolled, ratio, percentage
+
+
+def _aggregate(
+    rows: list[dict[str, Any]], keys: tuple[str, ...]
+) -> dict[tuple[Any, ...], tuple[int, int, int]]:
+    result = defaultdict(lambda: [0, 0, 0])
+    for row in rows:
+        key = tuple(row[k] for k in keys)
+        for n, col in enumerate(("voters", "nonvoters", "enrolled")):
+            result[key][n] += row[col]
+    return {k: (v[0], v[1], v[2]) for k, v in result.items()}
+
+
 def normalise_descent_tables(sheets: list[dict[str, Any]]) -> dict[str, Any]:
-    """Preserve all published descent strata and independently reconcile three margins."""
+    """Retain all published descent strata and reconcile three margins."""
     expected_names = [
         "Voting by electorate & age",
         "Voting by electorate & descent ",
@@ -328,9 +399,8 @@ def normalise_descent_tables(sheets: list[dict[str, Any]]) -> dict[str, Any]:
     identities: dict[int, str] = {}
     for position, name in enumerate(expected_names):
         indexed = cell_index(indexed_sheets[name])
-        detailed = position == 2
+        detailed = position == DETAILED_TABLE
         count_cols = ("E", "G", "I") if detailed else ("D", "F", "H")
-        rate_col = "F" if detailed else "E"
         expected = {
             "A": "Electorate Number",
             "B": "Electorate name",
@@ -354,17 +424,17 @@ def normalise_descent_tables(sheets: list[dict[str, Any]]) -> dict[str, Any]:
         )
         parsed = []
         for key, name_cell in indexed.items():
-            if not re.fullmatch(r"B\d+", key) or int(key[1:]) < 6:
+            if not re.fullmatch(r"B\d+", key) or int(key[1:]) < FIRST_TURNOUT_ROW:
                 continue
             number_row = key[1:]
             if count_cols[0] + number_row not in indexed:
                 continue
             code_cell = indexed.get("A" + number_row)
-            area = code_cell is not None and code_cell[1] == "n"
-            code = int(code_cell[2]) if area else None
-            if area:
+            code = None
+            if code_cell is not None and code_cell[1] == "n":
+                code = int(code_cell[2])
                 require(
-                    Decimal(str(code_cell[2])) == code and 1 <= code <= 72,
+                    Decimal(str(code_cell[2])) == code and 1 <= code <= ELECTORATES,
                     "invalid electorate identity",
                 )
                 require(
@@ -372,44 +442,9 @@ def normalise_descent_tables(sheets: list[dict[str, Any]]) -> dict[str, Any]:
                     "electorate identity drift across source tables",
                 )
                 identities[code] = name_cell[2]
-            counts = []
-            for column in count_cols:
-                value, state = number(indexed.get(column + number_row))
-                require(
-                    state == "observed" and value is not None, "missing turnout count"
-                )
-                dec = Decimal(value)
-                require(
-                    dec >= 0 and dec == dec.to_integral_value(), "invalid turnout count"
-                )
-                counts.append(int(dec))
-            voters, nonvoters, enrolled = counts
-            require(
-                voters + nonvoters == enrolled and enrolled > 0,
-                "turnout conservation failure",
+            voters, nonvoters, enrolled, ratio, percentage = _turnout_values(
+                indexed, number_row, count_cols, detailed=detailed
             )
-            ratio, state = number(indexed.get(rate_col + number_row))
-            require(state == "observed" and ratio is not None, "missing turnout ratio")
-            nonvoter_col = "H" if detailed else "G"
-            nonvoter_ratio, nonvoter_state = number(
-                indexed.get(nonvoter_col + number_row)
-            )
-            require(
-                nonvoter_state == "observed" and nonvoter_ratio is not None,
-                "missing nonvoter ratio",
-            )
-            with localcontext() as context:
-                context.prec = 40
-                require(
-                    abs(Decimal(ratio) - Decimal(voters) / enrolled) < Decimal("1e-12"),
-                    "turnout ratio mismatch",
-                )
-                require(
-                    abs(Decimal(nonvoter_ratio) - Decimal(nonvoters) / enrolled)
-                    < Decimal("1e-12"),
-                    "nonvoter ratio mismatch",
-                )
-                percentage = format(Decimal(100) * voters / enrolled, ".12f")
             age = str(indexed["C" + number_row][2]) if position != 1 else "All ages"
             descent = (
                 str(indexed[("D" if detailed else "C") + number_row][2])
@@ -428,7 +463,7 @@ def normalise_descent_tables(sheets: list[dict[str, Any]]) -> dict[str, Any]:
                 "enrolled": enrolled,
                 "turnout_percent": percentage,
                 "published_ratio_token": ratio,
-                "area_role": "electorate" if area else "reference_total",
+                "area_role": "electorate" if code is not None else "reference_total",
                 "boundary_vintage": "2020",
                 "election_year": 2023,
                 "source_sha256": PINS["turnout2023_age_descent"][0],
@@ -436,38 +471,29 @@ def normalise_descent_tables(sheets: list[dict[str, Any]]) -> dict[str, Any]:
                 "synthetic": False,
                 "additive_across_tables": False,
             }
-            (parsed if area else references).append(row)
+            (parsed if code is not None else references).append(row)
         keys = [(r["electorate_number"], r["age_band"], r["descent"]) for r in parsed]
         require(len(keys) == len(set(keys)), "duplicate turnout stratum")
         all_rows[position] = parsed
     require(
-        set(identities) == set(range(1, 73)), "incomplete electorate identity cohort"
+        set(identities) == set(range(1, ELECTORATES + 1)),
+        "incomplete electorate identity cohort",
     )
     require(
         [len(all_rows[i]) for i in range(3)] == [792, 137, 1507],
         "incomplete turnout strata",
     )
 
-    def aggregate(
-        rows: list[dict[str, Any]], keys: tuple[str, ...]
-    ) -> dict[tuple[Any, ...], tuple[int, int, int]]:
-        result = defaultdict(lambda: [0, 0, 0])
-        for row in rows:
-            key = tuple(row[k] for k in keys)
-            for n, col in enumerate(("voters", "nonvoters", "enrolled")):
-                result[key][n] += row[col]
-        return {k: tuple(v) for k, v in result.items()}
-
     for dimensions, target in [
         (("electorate_number", "age_band"), 0),
         (("electorate_number", "descent"), 1),
     ]:
         require(
-            aggregate(all_rows[2], dimensions)
-            == aggregate(all_rows[target], dimensions),
+            _aggregate(all_rows[2], dimensions)
+            == _aggregate(all_rows[target], dimensions),
             "turnout margin disagreement",
         )
-    totals = aggregate(all_rows[0], ())[()]
+    totals = _aggregate(all_rows[0], ())[()]
     require(
         totals == (2858896, 829396, 3688292), "national turnout margin disagreement"
     )
@@ -497,13 +523,16 @@ def normalise_descent_tables(sheets: list[dict[str, Any]]) -> dict[str, Any]:
             "margins_exact": True,
             "voters": totals[0],
             "enrolled": totals[2],
-            "overlap_warning": "Tables are alternative margins of the same electorate cohort; never sum across tables.",
+            "overlap_warning": (
+                "Tables are alternative margins of the same electorate cohort; "
+                "never sum across tables."
+            ),
         },
     }
 
 
 def write_table(output: Path, name: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Retain machine-readable nulls and a same-grain CSV without overwriting sources."""
+    """Write JSON with explicit nulls and a CSV at the same grain."""
     json_path = output / (name + ".json")
     json_path.write_text(
         json.dumps(rows, ensure_ascii=False, separators=(",", ":")) + "\n",
@@ -534,7 +563,9 @@ def run(originals: Path, output: Path) -> dict[str, Any]:
         "turnout": descent["receipt"],
         "outputs": outputs,
         "published": False,
-        "validation_runtime_scope": "recorded separately; not a full repository qualification",
+        "validation_runtime_scope": (
+            "recorded separately; not a full repository qualification"
+        ),
     }
     (output / "receipt.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"

@@ -1,16 +1,12 @@
-"""SOC05 tests for retrospective area-level effect of age standardisation on associations."""
+"""Check retrospective associations after adjusting for population age."""
 
 import copy
-import os
 import csv
-import hashlib
-import sys
+import os
 from pathlib import Path
 
 import pytest
-
-sys.path.insert(0, str(Path(__file__).parents[1] / "tools"))
-from compare_soc_turnout import compare
+from tools.compare_soc_turnout import compare
 
 PANEL = Path(os.environ.get("SOC_PANEL_CSV", "build/soc-real-panel.csv"))
 AGE = Path(os.environ.get("SOC_AGE_CSV", "build/soc-age-standardised.csv"))
@@ -21,7 +17,8 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def rows():
+def rows() -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    """Load a fresh copy of the age strata."""
     with PANEL.open() as f:
         panel = list(csv.DictReader(f))
     with AGE.open() as f:
@@ -29,7 +26,8 @@ def rows():
     return panel, age
 
 
-def test_65_general_7_maori_and_supported_comparisons():
+def test_65_general_7_maori_and_supported_comparisons() -> None:
+    """Compare the 65 general and seven Māori electorates separately."""
     p, a = rows()
     out = compare(p, a)
     assert out["scope"] == "retrospective_geographic_descriptive_only"
@@ -58,7 +56,8 @@ def test_65_general_7_maori_and_supported_comparisons():
     )
 
 
-def test_unpublished_and_noncausal_claims():
+def test_unpublished_and_noncausal_claims() -> None:
+    """Keep the findings unpublished and the interpretation noncausal."""
     p, a = rows()
     out = compare(p, a)
     assert out["causal_inference"] is False
@@ -66,7 +65,8 @@ def test_unpublished_and_noncausal_claims():
     assert out["prognostic_prediction"] is False
 
 
-def test_tampered_turnout_counts_rejected():
+def test_tampered_turnout_counts_rejected() -> None:
+    """Reject altered turnout counts."""
     p, a = rows()
     q = copy.deepcopy(p)
     q[0]["enrolled"] = "10"
@@ -74,7 +74,8 @@ def test_tampered_turnout_counts_rejected():
         compare(q, a)
 
 
-def test_mismatched_election_vintage_rejected():
+def test_mismatched_election_vintage_rejected() -> None:
+    """Reject incompatible election years."""
     p, a = rows()
     q = copy.deepcopy(p)
     q[0]["boundary_vintage"] = "2025"
@@ -82,7 +83,8 @@ def test_mismatched_election_vintage_rejected():
         compare(q, a)
 
 
-def test_suppressed_indicator_excluded_not_zero():
+def test_suppressed_indicator_excluded_not_zero() -> None:
+    """Exclude suppressed indicators from the calculation."""
     p, a = rows()
     q = copy.deepcopy(p)
     q[0]["median_personal_income_nzd"] = ""
@@ -96,9 +98,10 @@ def test_suppressed_indicator_excluded_not_zero():
     )
 
 
-def test_no_false_population_merging():
+def test_no_false_population_merging() -> None:
+    """Keep distinct population groups separate."""
     p, a = rows()
     q = copy.deepcopy(a)
     q[0]["geography_system"] = "maori_electorate"
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="electorate"):
         compare(p, q)

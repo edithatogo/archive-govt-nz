@@ -22,7 +22,7 @@ GEOGRAPHIES = frozenset(
 KINDS = frozenset({"count", "rate", "median", "mean", "index"})
 
 
-def require(condition: bool, message: str) -> None:
+def require(condition: object, message: str) -> None:
     """Reject invalid contracts with a stable, value-free diagnostic."""
     if not condition:
         raise ValueError(message)
@@ -81,6 +81,7 @@ class Source:
     synthetic: bool
 
     def __post_init__(self) -> None:
+        """Check public address, content identity and capture chronology."""
         for name in ("source_id", "source_url", "revision", "rights_receipt"):
             text(getattr(self, name), name)
         url = urlsplit(self.source_url)
@@ -126,6 +127,7 @@ class Cell:
     flags: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        """Validate geography, status and the presence or absence of a value."""
         text(self.geography_id, "geography_id")
         text(self.locator, "locator")
         require(self.status in PRESENT | MISSING, "invalid status")
@@ -174,6 +176,7 @@ class Series:
     lineage: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
+        """Check the measurement, time window and source and cell identities."""
         for name in ("metric", "boundary_vintage", "universe", "unit", "method"):
             text(getattr(self, name), name)
         require(

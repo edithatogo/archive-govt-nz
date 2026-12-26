@@ -30,7 +30,7 @@ def pair():
         datetime(2024, 1, 1, tzinfo=UTC),
         datetime(2024, 1, 2, tzinfo=UTC),
         "synthetic",
-        True,
+        synthetic=True,
     )
     ysource = Source(
         "votes",
@@ -41,7 +41,7 @@ def pair():
         datetime(2026, 11, 8, tzinfo=UTC),
         datetime(2026, 11, 9, tzinfo=UTC),
         "synthetic",
-        True,
+        synthetic=True,
     )
     x = Series(
         "income",
@@ -77,7 +77,7 @@ def pair():
     return x, y
 
 
-def join(x=None, y=None, **kwargs):
+def join(x: Series | None = None, y: Series | None = None, **kwargs: int | datetime):
     initial = pair()
     return api().join_exact(
         x or initial[0],
@@ -89,7 +89,7 @@ def join(x=None, y=None, **kwargs):
     )
 
 
-def test_outcome_left_join_keeps_missing_and_suppressed_targets():
+def test_outcome_left_join_keeps_missing_and_suppressed_targets() -> None:
     panel = join()
     assert [p.geography_id for p in panel.pairs] == ["A", "B", "C"]
     assert panel.unmatched_targets == ("C",)
@@ -101,22 +101,22 @@ def test_outcome_left_join_keeps_missing_and_suppressed_targets():
 
 
 @pytest.mark.parametrize(
-    "field,value",
+    ("field", "value"),
     [("boundary_vintage", "2020"), ("geography_system", "maori_electorate")],
 )
-def test_incompatible_geography_is_rejected(field, value):
+def test_incompatible_geography_is_rejected(field: str, value: str) -> None:
     x, _ = pair()
     with pytest.raises(ValueError, match="geographic"):
         join(x=replace(x, **{field: value}))
 
 
-def test_population_difference_requires_explicit_context():
+def test_population_difference_requires_explicit_context() -> None:
     x, y = pair()
     with pytest.raises(ValueError, match="population"):
         api().join_exact(x, y, as_of=AS_OF, allow_synthetic=True)
 
 
-def test_synthetic_opt_in_and_empirical_mixing_controls():
+def test_synthetic_opt_in_and_empirical_mixing_controls() -> None:
     x, y = pair()
     with pytest.raises(ValueError, match="synthetic"):
         api().join_exact(x, y, as_of=AS_OF, population_relation="area_context")
@@ -125,7 +125,7 @@ def test_synthetic_opt_in_and_empirical_mixing_controls():
         join(y=observed_y)
 
 
-def test_future_publication_is_rejected_for_both_inputs():
+def test_future_publication_is_rejected_for_both_inputs() -> None:
     x, y = pair()
     late = datetime(2026, 12, 1, tzinfo=UTC)
     for target in ["indicator", "outcome"]:
@@ -143,20 +143,22 @@ def test_future_publication_is_rejected_for_both_inputs():
             )
 
 
-def test_future_predictor_measurement_rejected():
+def test_future_predictor_measurement_rejected() -> None:
     x, _ = pair()
     with pytest.raises(ValueError, match="predictor"):
         join(x=replace(x, period_start=date(2026, 11, 8), period_end=date(2026, 11, 8)))
 
 
-def test_lag_bound_is_explicit():
+def test_lag_bound_is_explicit() -> None:
     with pytest.raises(ValueError, match="stale"):
         join(max_lag_days=30)
     with pytest.raises(ValueError, match="lag"):
         join(max_lag_days=-1)
 
 
-def test_prospective_evaluation_allows_later_outcomes_but_not_later_predictors():
+def test_prospective_evaluation_allows_later_outcomes_but_not_later_predictors() -> (
+    None
+):
     cutoff = datetime(2026, 11, 6, tzinfo=UTC)
     assert (
         join(
@@ -173,7 +175,7 @@ def test_prospective_evaluation_allows_later_outcomes_but_not_later_predictors()
         join(x=x, predictor_cutoff=cutoff, event_at=datetime(2026, 11, 7, tzinfo=UTC))
 
 
-def test_prospective_cutoff_cannot_follow_election_start():
+def test_prospective_cutoff_cannot_follow_election_start() -> None:
     with pytest.raises(ValueError, match="cutoff"):
         join(
             predictor_cutoff=datetime(2026, 11, 8, tzinfo=UTC),
@@ -181,19 +183,19 @@ def test_prospective_cutoff_cannot_follow_election_start():
         )
 
 
-def test_naive_asof_is_rejected():
+def test_naive_asof_is_rejected() -> None:
     x, y = pair()
     with pytest.raises(ValueError, match="timezone"):
         api().join_exact(
             x,
             y,
-            as_of=datetime(2026, 11, 16),
+            as_of=AS_OF.replace(tzinfo=None),
             population_relation="area_context",
             allow_synthetic=True,
         )
 
 
-def test_panel_hash_binds_source_vintage_and_cutoff():
+def test_panel_hash_binds_source_vintage_and_cutoff() -> None:
     panel = join()
     x, y = pair()
     changed = replace(y, sources=(replace(y.sources[0], revision="corrected"),))
@@ -205,19 +207,19 @@ def test_panel_hash_binds_source_vintage_and_cutoff():
         )
 
 
-def test_declared_outcome_denominator_and_party_identity_survive_join():
+def test_declared_outcome_denominator_and_party_identity_survive_join() -> None:
     public = join().public()
     assert public["outcome"]["metric"] == "party:test-party:vote-share"
     assert public["outcome"]["universe"] == "registered_voters"
     assert public["indicator"]["unit"] == "NZD"
 
 
-def test_prospective_requires_explicit_event_time_not_a_timezone_guess():
+def test_prospective_requires_explicit_event_time_not_a_timezone_guess() -> None:
     with pytest.raises(ValueError, match="event"):
         join(predictor_cutoff=datetime(2026, 11, 6, tzinfo=UTC))
 
 
-def test_event_time_comparison_is_timezone_aware():
+def test_event_time_comparison_is_timezone_aware() -> None:
     from datetime import timedelta, timezone
 
     event = datetime(2026, 11, 7, tzinfo=timezone(timedelta(hours=13)))
