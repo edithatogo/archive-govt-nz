@@ -344,6 +344,22 @@ def run(command: Sequence[str], *, capture: bool = False) -> str:
     return result.stdout
 
 
+def report_audit_packages(path: Path) -> None:
+    """Identify failed pins without publishing advisory text or raw registry data."""
+    try:
+        report = json.loads(path.read_text(encoding="utf-8"))
+    except OSError, ValueError:
+        return
+    packages = report.get("dependencies") if isinstance(report, dict) else None
+    if not isinstance(packages, list):
+        return
+    for package in packages:
+        if isinstance(package, dict) and package.get("vulns"):
+            pin = f"{package.get('name', '')}=={package.get('version', '')}"
+            if re.fullmatch(r"[A-Za-z0-9._-]{1,128}==[A-Za-z0-9._+!-]{1,64}", pin):
+                print(f"Dependency audit failed for {pin}")
+
+
 def audit() -> None:
     """Audit the locked environment and retain a machine-readable receipt."""
     output_path = BUILD_DIRECTORY / "pip-audit.json"
@@ -365,6 +381,7 @@ def audit() -> None:
             break
         except SystemExit:
             if attempt == max_attempts:
+                report_audit_packages(output_path)
                 raise
             time.sleep(2 * attempt)
     print(
