@@ -12,6 +12,9 @@ on:
       - tools/normalise_soc_extended.py
       - data/soc-official-profiles.json
       - .github/workflows/soc-source-normalisation.yml
+      - .github/actions/restore-soc-sources/action.yml
+      - tools/soc_source_binding.py
+      - tools/verify_soc_source_binding.py
   pull_request:
     paths:
       - tools/normalise_soc_official.py
@@ -22,6 +25,9 @@ on:
       - tools/normalise_soc_extended.py
       - data/soc-official-profiles.json
       - .github/workflows/soc-source-normalisation.yml
+      - .github/actions/restore-soc-sources/action.yml
+      - tools/soc_source_binding.py
+      - tools/verify_soc_source_binding.py
   workflow_dispatch:
 
 concurrency:
@@ -30,7 +36,6 @@ concurrency:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   normalise:
@@ -53,13 +58,7 @@ jobs:
           assert platform.python_version() == Path('.python-version').read_text().strip()
           assert Path(sys.prefix).resolve() == Path('.venv').resolve()
           PYTHON
-      - name: Reuse exact retained originals, not a new source download
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: soc-official-sources-e39da9b22f4c314f9cf1bc39aa60d0e764e2fd87
-          run-id: 43853935316
-          github-token: ${{ github.token }}
-          path: build/soc-official-originals
+      - uses: ./.github/actions/restore-soc-sources
       - name: Verify real source anchors and negative controls
         env:
           SOC_ORIGINALS: build/soc-official-originals
