@@ -97,7 +97,7 @@ jobs:
       - name: Verify live Space matches tested release
         run: |
           set -euo pipefail
-          origin="https://edithatogo-nz-election-explorer.hf.space"
+          origin="https://edithatogo-nz-election-explorer.static.hf.space"
           for asset in index.html data/2026-preliminary.json; do
             mkdir -p "/tmp/election-verify/$(dirname "$asset")"
             verified=0
