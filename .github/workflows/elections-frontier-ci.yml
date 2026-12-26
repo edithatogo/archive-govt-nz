@@ -6,6 +6,7 @@ on:
     paths:
       - 'src/archive_govt_nz/domains/elections/**'
       - 'spaces/nz-election-explorer/**'
+      - 'tools/verify_election_space.py'
       - 'schemas/election/**'
       - 'zk/**'
       - 'tests/test_elections_*.py'
@@ -17,6 +18,7 @@ on:
     paths:
       - 'src/archive_govt_nz/domains/elections/**'
       - 'spaces/nz-election-explorer/**'
+      - 'tools/verify_election_space.py'
       - 'schemas/election/**'
       - 'zk/**'
       - 'tests/test_elections_*.py'
@@ -39,51 +41,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
-          ref: ${{ github.event.pull_request.base.sha }}
           persist-credentials: false
-      - name: Compare the published static site with the base release
-        working-directory: spaces/nz-election-explorer
+      - name: Check the published release with the candidate verifier
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          from urllib.request import urlopen
-          import hashlib
-          import re
-
-          failed = []
-          for asset in ("index.html", "data/2026-preliminary.json"):
-              want = Path(asset).read_bytes()
-              url = "https://edithatogo-nz-election-explorer.static.hf.space/" + asset
-              with urlopen(url, timeout=20) as response:
-                  live = response.read(len(want) + 65536)
-              print(asset, len(want), len(live), hashlib.sha256(live).hexdigest())
-              if want == live:
-                  continue
-              failed.append(asset)
-              if asset == "index.html":
-                  cursor = 0
-                  start = 0
-                  while cursor < len(want) and start < len(live):
-                      if live[start] == want[cursor]:
-                          start += 1
-                          cursor += 1
-                          continue
-                      end = live.find(want[cursor:cursor+24], start)
-                      if end == -1:
-                          print("source modified at", cursor)
-                          break
-                      extra = live[start:end]
-                      print("insertion", cursor, len(extra), hashlib.sha256(extra).hexdigest())
-                      print("adjacent asset markup", repr(want[max(cursor-16,0):cursor+16]))
-                      print("tags", re.findall(rb"<[/]?[a-zA-Z]{1,18}", extra)[:12])
-                      print("host features", [key for key in ("huggingface","variables","data-hf","iframe","postMessage","src=", "analytics", "space") if key.encode() in extra])
-                      start = end
-                  if start < len(live):
-                      print("suffix", len(live)-start, hashlib.sha256(live[start:]).hexdigest())
-                  print("verified source bytes", cursor)
-          if failed:
-              raise SystemExit("Published byte mismatch for " + ", ".join(failed))
-          PY
+          for asset in index.html data/2026-preliminary.json; do
+            curl -fsSL --max-time 20 "https://edithatogo-nz-election-explorer.static.hf.space/$asset" -o /tmp/live
+            python3 tools/verify_election_space.py "spaces/nz-election-explorer/$asset" /tmp/live
+          done
 
   test-and-verify:
     name: Test & Quality Gates
@@ -157,7 +121,7 @@ jobs:
             verified=0
             for attempt in $(seq 1 20); do
               if curl -fsSL --max-time 20 "$origin/$asset" -o "/tmp/election-verify/$asset" \
-                  && cmp -s "spaces/nz-election-explorer/$asset" "/tmp/election-verify/$asset"; then
+                  && python tools/verify_election_space.py "spaces/nz-election-explorer/$asset" "/tmp/election-verify/$asset"; then
                 verified=1
                 break
               fi
