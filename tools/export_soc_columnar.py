@@ -46,6 +46,10 @@ def sha256(data: bytes) -> str:
 def verify_receipt(input_file: Path, receipt: dict[str, Any]) -> str:
     """Require the independent normalisation receipt to pin the input bytes."""
     name = input_file.name
+    if receipt.get("schema_version") == "soc-extended-normalisation-v1":
+        # The extended writer indexes a JSON/CSV pair by the dataset name.
+        require(name == "census-extended.json", "unexpected extended dataset")
+        name = input_file.stem
     outputs = receipt.get("outputs")
     if not isinstance(outputs, dict) or name not in outputs:
         message = "missing input receipt manifest"

@@ -192,22 +192,13 @@ def test_extended_census_receipt_is_explicitly_selectable(
     receipt_path.write_text(
         json.dumps(
             {
+                "schema_version": "soc-extended-normalisation-v1",
                 "outputs": {
                     "census-extended": {"json_sha256": hashlib.sha256(raw).hexdigest()}
-                }
+                },
             }
         )
     )
-    calls = []
-
-    def fake_export(
-        subject: Path, receipt: dict, output: Path, dataset: str
-    ) -> dict[str, int]:
-        assert output == tmp_path / "out" / dataset
-        calls.append((subject.name, dataset, receipt))
-        return {"rows": 2}
-
-    monkeypatch.setattr(module, "export_dataset", fake_export)
     monkeypatch.setattr(
         sys,
         "argv",
@@ -224,7 +215,18 @@ def test_extended_census_receipt_is_explicitly_selectable(
         ],
     )
     assert module.main() == 0
-    assert calls[0][0:2] == ("census-extended.json", "census-extended")
+    result = tmp_path / "out" / "census-extended"
+    assert pq.read_table(result / "census-extended.parquet").num_rows == 2
+    assert (result / "census-extended.arrow").is_file()
+    source = folder / "census-extended.json"
+    receipt = json.loads(receipt_path.read_bytes())
+    source.write_bytes(raw + b" ")
+    with pytest.raises(ValueError, match="input hash differs"):
+        verify_receipt(source, receipt)
+    with pytest.raises(ValueError, match="unexpected extended dataset"):
+        verify_receipt(folder / "census-long.json", receipt)
+    with pytest.raises(ValueError, match="missing input receipt manifest"):
+        verify_receipt(source, {"outputs": receipt["outputs"]})
 
 
 @pytest.mark.parametrize("value", ["1e24", "-1e24", "1e-15"])
