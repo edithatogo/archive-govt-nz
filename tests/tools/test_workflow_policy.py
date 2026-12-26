@@ -18,6 +18,11 @@ REVIEWED_MERGE_CONFLICT_REVISION = "815472862ddc38564816363f1d7d98a9a83306dd"
 REVIEWED_MERGE_CONFLICT_CALLER_SHA256 = (
     "dd7a3c925314a5f9ad4f33601e1b7963678e1dd56d84819a61847c69418ae530"
 )
+# At 36362fa872e4ce747266a6e795fcefa3dd343f67 the central workflow checks out
+# the consumer and policy without persisted credentials, with a 45-minute limit.
+REVIEWED_OFFLINE_CALLER_SHA256 = (
+    "22db0955dbce9be0fcdc5a77753d6d5494cfb12cc7779797c367a12e156f70dd"
+)
 PINNED_ACTION_REFERENCE = re.compile(
     r"^\s*(?:-\s*)?uses:\s+[^@\s]+@([0-9a-f]{40})(?:\s+#.*)?\s*$"
 )
@@ -56,13 +61,17 @@ def test_workflows_have_read_only_permissions_and_concurrency() -> None:
         reviewed_caller = (
             workflow.name == "merge-conflict-reconcile.yml"
             and reviewed_merge_conflict_caller(text)
+        ) or (
+            workflow.name == "offline-ai-security.yml"
+            and hashlib.sha256(text.encode("utf-8")).hexdigest()
+            == REVIEWED_OFFLINE_CALLER_SHA256
         )
         assert local_checkout or delegated_checkout or reviewed_caller
         assert "uses: actions/checkout@v" not in text
 
 
 def test_reviewed_conflict_caller_keeps_source_only_boundaries() -> None:
-    """The sole reusable-caller exception retains its exact reviewed contract."""
+    """The conflict caller retains its exact reviewed contract."""
     root = Path(__file__).parents[2]
     text = (root / ".github/workflows/merge-conflict-reconcile.yml").read_text(
         encoding="utf-8"
