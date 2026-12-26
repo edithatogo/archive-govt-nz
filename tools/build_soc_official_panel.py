@@ -5,6 +5,7 @@ availability is inferred. Input original/transform identities remain inspectable
 """
 
 from __future__ import annotations
+
 import argparse
 import csv
 import hashlib
@@ -12,19 +13,26 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
+ELECTION_YEAR = 2023
+AGE_STRATA = 11
 CENSUS = {
-    "census2023_general_2020": "c3bd589f7aa6ff053c3a1ac9c1d4d678e6f30908c5b7d5bcf6533b38cd501fe2",
-    "census2023_maori_2020": "d775725a52511a4869c2da4e7a17dabff07b0bb48cebb95a5aafe6c6e60f2735",
+    "census2023_general_2020": (
+        "c3bd589f7aa6ff053c3a1ac9c1d4d678e6f30908c5b7d5bcf6533b38cd501fe2"
+    ),
+    "census2023_maori_2020": (
+        "d775725a52511a4869c2da4e7a17dabff07b0bb48cebb95a5aafe6c6e60f2735"
+    ),
 }
 TURNOUT = "ecf32160d7aa7a024861bd402877f2eacd11a1a5308eac385f2948447c1a78be"
 
 
-def require(condition, message):
+def require(condition: object, message: str) -> None:
+    """Reject mismatched source, geography and count evidence."""
     if not condition:
         raise ValueError(message)
 
 
-def build_panel(census, turnout):
+def build_panel(census: list[dict], turnout: list[dict]) -> tuple[list[dict], dict]:
     """Preserve all target electorates and disclose every missing covariate."""
     selected = [
         r
@@ -56,7 +64,7 @@ def build_panel(census, turnout):
             "turnout source identity mismatch",
         )
         require(
-            r["boundary_vintage"] == "2020" and r["election_year"] == 2023,
+            r["boundary_vintage"] == "2020" and r["election_year"] == ELECTION_YEAR,
             "wrong electoral vintage",
         )
         key = (r["electorate_number"], r["age_band"])
@@ -70,7 +78,8 @@ def build_panel(census, turnout):
     rows, unmatched = [], []
     for code, age_rows in sorted(groups.items()):
         require(
-            len(age_rows) == 11 and len({r["geography_name"] for r in age_rows}) == 1,
+            len(age_rows) == AGE_STRATA
+            and len({r["geography_name"] for r in age_rows}) == 1,
             "incomplete or mixed electorate strata",
         )
         name = age_rows[0]["geography_name"]
@@ -85,7 +94,7 @@ def build_panel(census, turnout):
                 "electorate_number": code,
                 "geography_name": name,
                 "boundary_vintage": "2020",
-                "election_year": 2023,
+                "election_year": ELECTION_YEAR,
                 "voters": voters,
                 "enrolled": enrolled,
                 "turnout_percent": 100 * voters / enrolled,
@@ -113,14 +122,20 @@ def build_panel(census, turnout):
         "unused_census_areas": sorted(set(index) - {r["geography_name"] for r in rows}),
         "analysis_mode": "retrospective_area_context",
         "join_method": "exact_source_name_on_same_2020_boundary",
-        "availability_caution": "Census workbooks compiled in 2025; do not present this as a pre-election 2023 forecast.",
-        "turnout_caution": "Identified electors casting or attempting a vote, not valid-ballot counts.",
+        "availability_caution": (
+            "Census workbooks compiled in 2025; do not present this as a "
+            "pre-election 2023 forecast."
+        ),
+        "turnout_caution": (
+            "Identified electors casting or attempting a vote, not valid-ballot counts."
+        ),
         "publication_status": "candidate_not_dashboard_published",
     }
     return rows, receipt
 
 
-def run(census_path, turnout_path, output):
+def run(census_path: Path, turnout_path: Path, output: Path) -> None:
+    """Write a new panel and bind the input and output digests to its receipt."""
     rows, receipt = build_panel(
         json.loads(census_path.read_text()), json.loads(turnout_path.read_text())
     )

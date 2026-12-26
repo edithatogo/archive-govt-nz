@@ -68,6 +68,9 @@ dev = [
 [tool.basedpyright]
 include = ["src", "tools", "tests"]
 typeCheckingMode = "standard"
+venvPath = "."
+venv = ".venv"
+extraPaths = ["src", "tools"]
 pythonVersion = "3.15"
 reportMissingTypeStubs = false
 
@@ -105,6 +108,9 @@ docstring-code-format = true
 line-ending = "lf"
 
 [tool.ruff.lint.per-file-ignores]
+# These standalone verifiers run via unittest.main with retained inputs.
+# Keep TestCase assertions active even under python -O.
+"tools/verify_soc_*.py" = ["PT009", "PT027"]
 # TEMPORARY: pre-existing one-off capture/research scripts; see Conductor
 # election_platform_07_solo_harness_20261111 for code-level remediation.
 # Keep S310, S603, S607 and S101 enabled; source/security checks are not waived.

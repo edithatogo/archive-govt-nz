@@ -10,13 +10,20 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import os
 import re
 import shutil
 import tempfile
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any
+from typing import Any, Never
+
+lazy import pyarrow as pa
+lazy import pyarrow.parquet as pq
+
+DECIMAL_PRECISION = 38
+DECIMAL_SCALE = 14
+TOKEN_LIMIT = 100
+ELECTION_YEAR = 2023
 
 SUPPORTED = frozenset({"census-long", "census-extended", "turnout-age"})
 VALID_STATUSES = frozenset(
@@ -25,7 +32,7 @@ VALID_STATUSES = frozenset(
 NUMERIC = re.compile(r"[+-]?(?:[0-9]+(?:\.[0-9]*)?|\.[0-9]+)(?:[eE][+-]?[0-9]+)?\Z")
 
 
-def require(condition: bool, reason: str) -> None:
+def require(condition: object, reason: str) -> None:
     """Fail closed on unsafe or unsupported source data."""
     if not condition:
         raise ValueError(reason)
@@ -39,15 +46,16 @@ def sha256(data: bytes) -> str:
 def verify_receipt(input_file: Path, receipt: dict[str, Any]) -> str:
     """Require the independent normalisation receipt to pin the input bytes."""
     name = input_file.name
+    if receipt.get("schema_version") == "soc-extended-normalisation-v1":
+        # The extended writer indexes a JSON/CSV pair by the dataset name.
+        require(name == "census-extended.json", "unexpected extended dataset")
+        name = input_file.stem
     outputs = receipt.get("outputs")
-    require(
-        isinstance(outputs, dict) and name in outputs, "missing input receipt manifest"
-    )
+    if not isinstance(outputs, dict) or name not in outputs:
+        message = "missing input receipt manifest"
+        raise ValueError(message)
     value = outputs[name]
-    if isinstance(value, dict):
-        expected = value.get("json_sha256")
-    else:
-        expected = value
+    expected = value.get("json_sha256") if isinstance(value, dict) else value
     require(
         isinstance(expected, str) and bool(re.fullmatch(r"[a-f0-9]{64}", expected)),
         "invalid receipt hash",
@@ -58,22 +66,23 @@ def verify_receipt(input_file: Path, receipt: dict[str, Any]) -> str:
 
 
 def _decimal(value: object) -> Decimal:
-    require(
-        isinstance(value, str)
-        and 0 < len(value) < 100
-        and bool(NUMERIC.fullmatch(value)),
-        "invalid numeric token",
-    )
+    message = "invalid numeric token"
+    if (
+        not isinstance(value, str)
+        or len(value) >= TOKEN_LIMIT
+        or not NUMERIC.fullmatch(value)
+    ):
+        raise ValueError(message)
     try:
         number = Decimal(value)
     except InvalidOperation as exc:
-        raise ValueError("invalid numeric token") from exc
-    require(number.is_finite(), "invalid numeric token")
-    digits = len(number.as_tuple().digits)
-    fractional = max(0, -number.as_tuple().exponent)
-    integer_digits = max(0, digits - fractional)
+        raise ValueError(message) from exc
+    exponent = number.as_tuple().exponent
+    if not isinstance(exponent, int) or not number.is_finite():
+        raise ValueError(message)
     require(
-        fractional <= 14 and integer_digits <= 24,
+        exponent >= -DECIMAL_SCALE
+        and (number.is_zero() or number.adjusted() < DECIMAL_PRECISION - DECIMAL_SCALE),
         "decimal exceeds documented Arrow precision",
     )
     return number
@@ -135,7 +144,9 @@ def prepare_records(
         else:
             key = (row.get("electorate_number"), row.get("age_band"))
             require(all(v is not None for v in key), "invalid turnout identity")
-            require(row.get("election_year") == 2023, "incorrect election year")
+            require(
+                row.get("election_year") == ELECTION_YEAR, "incorrect election year"
+            )
             for field in ("voters", "nonvoters", "enrolled"):
                 require(
                     type(row.get(field)) is int and row[field] >= 0,
@@ -158,10 +169,8 @@ def prepare_records(
 
 def _arrow_table(
     prepared: list[dict[str, Any]], *, dataset: str, input_hash: str
-) -> Any:
+) -> pa.Table:
     """Bind explicit decimals/booleans/integers and original textual tokens."""
-    import pyarrow as pa
-
     booleans = {
         "synthetic",
         "electoral_roll_population",
@@ -181,7 +190,7 @@ def _arrow_table(
     fields = []
     for name in names:
         if name == "value_decimal":
-            field_type = pa.decimal128(38, 14)
+            field_type = pa.decimal128(DECIMAL_PRECISION, DECIMAL_SCALE)
         elif name in booleans:
             field_type = pa.bool_()
         elif name in integers:
@@ -215,14 +224,13 @@ def export_dataset(
     source_hash = verify_receipt(input_file, receipt)
     raw = input_file.read_bytes()
 
-    def no_invalid_constant(v: str) -> Any:
-        raise ValueError("non-finite JSON token")
+    def no_invalid_constant(_value: str) -> Never:
+        message = "non-finite JSON token"
+        raise ValueError(message)
 
     rows = json.loads(raw, parse_constant=no_invalid_constant)
     prepared, counts = prepare_records(rows, dataset)
     table = _arrow_table(prepared, dataset=dataset, input_hash=source_hash)
-    import pyarrow as pa
-    import pyarrow.parquet as pq
 
     require(not output.exists(), "output already exists")
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -238,9 +246,11 @@ def export_dataset(
             use_dictionary=True,
             write_statistics=True,
         )
-        with pa.OSFile(str(ipc_path), "wb") as sink:
-            with pa.ipc.new_file(sink, table.schema) as writer:
-                writer.write_table(table)
+        with (
+            pa.OSFile(str(ipc_path), "wb") as sink,
+            pa.ipc.new_file(sink, table.schema) as writer,
+        ):
+            writer.write_table(table)
         reread_parquet = pq.read_table(parquet_path)
         with pa.memory_map(str(ipc_path), "r") as source:
             reread_ipc = pa.ipc.open_file(source).read_all()
@@ -270,7 +280,7 @@ def export_dataset(
         (temp / "columnar-receipt.json").write_text(
             json.dumps(result, sort_keys=True, indent=2) + "\n"
         )
-        os.replace(temp, output)
+        temp.replace(output)
         return result
     finally:
         if temp.exists():

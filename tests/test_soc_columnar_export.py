@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 import hashlib
-import importlib.util
 import json
-from pathlib import Path
+import sys
+lazy from pathlib import Path
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 import pytest
-
 from tools.export_soc_columnar import (
+    export_dataset,
     prepare_records,
     verify_receipt,
-    export_dataset,
 )
+
+from tools import export_soc_columnar as module
 
 
 def _census_rows() -> list[dict[str, object]]:
@@ -57,6 +60,7 @@ def _census_rows() -> list[dict[str, object]]:
 
 
 def test_source_value_precision_and_suppression_preserved() -> None:
+    """Retain source precision and suppression markers."""
     prepared, info = prepare_records(_census_rows(), "census-long")
     assert prepared[0]["value"] == "653.32000000000005"
     assert str(prepared[0]["value_decimal"]) == "653.32000000000005"
@@ -66,6 +70,7 @@ def test_source_value_precision_and_suppression_preserved() -> None:
 
 
 def test_reject_unlabelled_synthetic() -> None:
+    """Reject synthetic data without a label."""
     rows = _census_rows()
     rows[0]["synthetic"] = True
     with pytest.raises(ValueError, match="synthetic"):
@@ -73,13 +78,15 @@ def test_reject_unlabelled_synthetic() -> None:
 
 
 def test_reject_suppressed_value_leakage() -> None:
+    """Prevent suppressed values from entering the output."""
     rows = _census_rows()
     rows[1]["value"] = "9"
-    with pytest.raises(ValueError, match="suppressed|missing"):
+    with pytest.raises(ValueError, match=r"suppressed|missing"):
         prepare_records(rows, "census-long")
 
 
 def test_reject_bad_numeric_token() -> None:
+    """Reject invalid numeric tokens."""
     rows = _census_rows()
     rows[0]["value"] = "NaN"
     with pytest.raises(ValueError, match="numeric"):
@@ -87,6 +94,7 @@ def test_reject_bad_numeric_token() -> None:
 
 
 def test_reject_changed_header_shape() -> None:
+    """Reject changes to the header layout."""
     rows = _census_rows()
     rows[1].pop("category")
     with pytest.raises(ValueError, match="columns"):
@@ -94,6 +102,7 @@ def test_reject_changed_header_shape() -> None:
 
 
 def test_reject_duplicate_original_cell() -> None:
+    """Reject repeated source cells."""
     rows = _census_rows()
     rows[1]["cell"] = "B4"
     with pytest.raises(ValueError, match="duplicate"):
@@ -101,6 +110,7 @@ def test_reject_duplicate_original_cell() -> None:
 
 
 def test_require_source_receipt_to_match_input_bytes(tmp_path: Path) -> None:
+    """Match the receipt to the original input bytes."""
     raw = (json.dumps(_census_rows(), ensure_ascii=False) + "\n").encode()
     candidate = tmp_path / "census-long.json"
     candidate.write_bytes(raw)
@@ -108,18 +118,20 @@ def test_require_source_receipt_to_match_input_bytes(tmp_path: Path) -> None:
     receipt = {"outputs": {"census-long.json": expected}}
     assert verify_receipt(candidate, receipt) == expected
     candidate.write_bytes(raw + b" ")
-    with pytest.raises(ValueError, match="receipt|hash"):
+    with pytest.raises(ValueError, match=r"receipt|hash"):
         verify_receipt(candidate, receipt)
 
 
 def test_fail_closed_on_missing_manifest_evidence(tmp_path: Path) -> None:
+    """Require evidence for every manifest entry."""
     subject = tmp_path / "census-long.json"
     subject.write_text("[]")
-    with pytest.raises(ValueError, match="receipt|manifest"):
+    with pytest.raises(ValueError, match=r"receipt|manifest"):
         verify_receipt(subject, {"outputs": {}})
 
 
 def test_turnout_votes_must_reconcile() -> None:
+    """Reconcile turnout counts before export."""
     rows = [
         {
             "electorate_number": 1,
@@ -147,11 +159,8 @@ def test_turnout_votes_must_reconcile() -> None:
         prepare_records(rows, "turnout-age")
 
 
-@pytest.mark.skipif(
-    importlib.util.find_spec("pyarrow") is None,
-    reason="PyArrow is required in native 3.15.1 CI",
-)
 def test_parquet_arrow_roundtrip_and_manifest(tmp_path: Path) -> None:
+    """Verify the manifest and round-trip both Arrow and Parquet."""
     rows = _census_rows()
     subject = tmp_path / "census-long.json"
     payload = (json.dumps(rows, ensure_ascii=False) + "\n").encode()
@@ -160,8 +169,6 @@ def test_parquet_arrow_roundtrip_and_manifest(tmp_path: Path) -> None:
     output = tmp_path / "out"
     result = export_dataset(subject, receipt, output, "census-long")
     assert result["rows"] == 2
-    import pyarrow as pa
-    import pyarrow.parquet as pq
 
     tbl = pq.read_table(output / "census-long.parquet")
     assert tbl.column("value_decimal").to_pylist()[0].as_tuple().digits
@@ -176,9 +183,7 @@ def test_parquet_arrow_roundtrip_and_manifest(tmp_path: Path) -> None:
 def test_extended_census_receipt_is_explicitly_selectable(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from tools import export_soc_columnar as module
-    import sys
-
+    """Allow explicit selection of the extended Census receipt."""
     folder = tmp_path / "expanded"
     folder.mkdir()
     raw = (json.dumps(_census_rows()) + "\n").encode()
@@ -187,19 +192,13 @@ def test_extended_census_receipt_is_explicitly_selectable(
     receipt_path.write_text(
         json.dumps(
             {
+                "schema_version": "soc-extended-normalisation-v1",
                 "outputs": {
                     "census-extended": {"json_sha256": hashlib.sha256(raw).hexdigest()}
-                }
+                },
             }
         )
     )
-    calls = []
-
-    def fake_export(subject, receipt, output, dataset):
-        calls.append((subject.name, dataset, receipt))
-        return {"rows": 2}
-
-    monkeypatch.setattr(module, "export_dataset", fake_export)
     monkeypatch.setattr(
         sys,
         "argv",
@@ -216,4 +215,24 @@ def test_extended_census_receipt_is_explicitly_selectable(
         ],
     )
     assert module.main() == 0
-    assert calls[0][0:2] == ("census-extended.json", "census-extended")
+    result = tmp_path / "out" / "census-extended"
+    assert pq.read_table(result / "census-extended.parquet").num_rows == 2
+    assert (result / "census-extended.arrow").is_file()
+    source = folder / "census-extended.json"
+    receipt = json.loads(receipt_path.read_bytes())
+    source.write_bytes(raw + b" ")
+    with pytest.raises(ValueError, match="input hash differs"):
+        verify_receipt(source, receipt)
+    with pytest.raises(ValueError, match="unexpected extended dataset"):
+        verify_receipt(folder / "census-long.json", receipt)
+    with pytest.raises(ValueError, match="missing input receipt manifest"):
+        verify_receipt(source, {"outputs": receipt["outputs"]})
+
+
+@pytest.mark.parametrize("value", ["1e24", "-1e24", "1e-15"])
+def test_decimal_exponent_must_fit_the_arrow_schema(value: str) -> None:
+    """Reject oversized exponents at validation, before writing any output."""
+    rows = _census_rows()
+    rows[0]["value"] = value
+    with pytest.raises(ValueError, match="Arrow precision"):
+        prepare_records(rows, "census-long")

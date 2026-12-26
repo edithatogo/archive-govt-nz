@@ -55,6 +55,7 @@ class Panel:
     event_at: datetime | None = None
 
     def __post_init__(self) -> None:
+        """Check the matched rows and their provenance."""
         aware(self.as_of)
         require(
             self.indicator.synthetic == self.outcome.synthetic,

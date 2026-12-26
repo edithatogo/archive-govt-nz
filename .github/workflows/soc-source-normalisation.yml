@@ -12,6 +12,9 @@ on:
       - tools/normalise_soc_extended.py
       - data/soc-official-profiles.json
       - .github/workflows/soc-source-normalisation.yml
+      - .github/actions/restore-soc-sources/action.yml
+      - tools/soc_source_binding.py
+      - tools/verify_soc_source_binding.py
   pull_request:
     paths:
       - tools/normalise_soc_official.py
@@ -22,6 +25,9 @@ on:
       - tools/normalise_soc_extended.py
       - data/soc-official-profiles.json
       - .github/workflows/soc-source-normalisation.yml
+      - .github/actions/restore-soc-sources/action.yml
+      - tools/soc_source_binding.py
+      - tools/verify_soc_source_binding.py
   workflow_dispatch:
 
 concurrency:
@@ -30,7 +36,6 @@ concurrency:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   normalise:
@@ -43,33 +48,31 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
-          python-version: '3.15.3'
-      - name: Create explicit repo-local processing interpreter
+          python-version-file: .python-version
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+      - name: Check the repository interpreter
         run: |
-          python -m venv .venv-soc-source
-          .venv-soc-source/bin/python -c 'import sys; assert sys.version_info[:3] == (3, 15, 3); print(sys.version)'
-      - name: Reuse exact retained originals, not a new source download
-        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
-        with:
-          name: soc-official-sources-e39da9b22f4c314f9cf1bc39aa60d0e764e2fd87
-          run-id: 43853935316
-          github-token: ${{ github.token }}
-          path: build/soc-official-originals
+          uv run --locked python - <<'PYTHON'
+          import platform, sys
+          from pathlib import Path
+          assert platform.python_version() == Path('.python-version').read_text().strip()
+          assert Path(sys.prefix).resolve() == Path('.venv').resolve()
+          PYTHON
+      - uses: ./.github/actions/restore-soc-sources
       - name: Verify real source anchors and negative controls
         env:
           SOC_ORIGINALS: build/soc-official-originals
-        run: .venv-soc-source/bin/python tools/verify_soc_official.py -v
+        run: uv run --locked python tools/verify_soc_official.py -v
       - name: Normalise exact original cohort
-        run: .venv-soc-source/bin/python tools/normalise_soc_official.py --originals build/soc-official-originals --profiles data/soc-official-profiles.json --output build/soc-normalised
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2
+        run: uv run --locked python tools/normalise_soc_official.py --originals build/soc-official-originals --profiles data/soc-official-profiles.json --output build/soc-normalised
       - name: Validate existing locked Arrow/Parquet dependency and conversion controls
         env:
           PYTHONPATH: .
         run: |
-          uv run --locked --python 3.15.3 pytest tests/test_soc_columnar_export.py -q -rs
+          uv run --locked pytest tests/test_soc_columnar_export.py -q -rs
       - name: Convert both source-verified tables to Arrow and Parquet
         run: |
-          uv run --locked --python 3.15.3 python tools/export_soc_columnar.py --normalised build/soc-normalised --output build/soc-columnar
+          uv run --locked python tools/export_soc_columnar.py --normalised build/soc-normalised --output build/soc-columnar
       - name: Retain Parquet/Arrow and independent round-trip receipts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -81,13 +84,13 @@ jobs:
         env:
           SOC_ORIGINALS: build/soc-official-originals
         run: |
-          uv run --locked --python 3.15.3 python tools/verify_soc_extended.py -v
+          uv run --locked python tools/verify_soc_extended.py -v
       - name: Extract 22 Census table families from pinned official originals
         run: |
-          uv run --locked --python 3.15.3 python tools/normalise_soc_extended.py --originals build/soc-official-originals --output build/soc-expanded
+          uv run --locked python tools/normalise_soc_extended.py --originals build/soc-official-originals --output build/soc-expanded
       - name: Verify and export extended Census to Arrow and Parquet
         run: |
-          uv run --locked --python 3.15.3 python tools/export_soc_columnar.py --normalised build/soc-expanded --receipt-file build/soc-expanded/receipt.json --datasets census-extended --output build/soc-columnar-expanded
+          uv run --locked python tools/export_soc_columnar.py --normalised build/soc-expanded --receipt-file build/soc-expanded/receipt.json --datasets census-extended --output build/soc-columnar-expanded
       - name: Retain independently verified expanded columnar files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

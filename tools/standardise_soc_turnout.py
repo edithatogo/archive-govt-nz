@@ -16,6 +16,10 @@ from decimal import Decimal, localcontext
 from pathlib import Path
 from typing import Any
 
+ELECTORATES = 72
+FIRST_MAORI_ELECTORATE = 66
+ELECTION_YEAR = 2023
+PERCENT = 100
 ORIGINAL_SHA = "ecf32160d7aa7a024861bd402877f2eacd11a1a5308eac385f2948447c1a78be"
 NORMALISED_SHA = "2a257681b105e542e568340d0a64120cc1ed56113bd0ae891bcfd3639c24b2bc"
 AGES = (
@@ -34,7 +38,7 @@ AGES = (
 TOTALS = {"voters": 2_858_896, "nonvoters": 829_396, "enrolled": 3_688_292}
 
 
-def require(condition: bool, message: str) -> None:
+def require(condition: object, message: str) -> None:
     """Reject an incompatible input with a bounded diagnostic."""
     if not condition:
         raise ValueError(message)
@@ -50,11 +54,11 @@ def load_rows(path: Path) -> list[dict[str, Any]]:
 
 
 def _label(code: int) -> str:
-    return "general_electorate" if code < 66 else "maori_electorate"
+    return "general_electorate" if code < FIRST_MAORI_ELECTORATE else "maori_electorate"
 
 
 def _percent(numerator: int, denominator: int) -> Decimal:
-    return Decimal(numerator) * 100 / denominator
+    return Decimal(numerator) * PERCENT / denominator
 
 
 def _render(value: Decimal) -> str:
@@ -74,7 +78,8 @@ def standardise(
             "turnout source identity mismatch",
         )
         require(
-            row.get("boundary_vintage") == "2020" and row.get("election_year") == 2023,
+            row.get("boundary_vintage") == "2020"
+            and row.get("election_year") == ELECTION_YEAR,
             "wrong electoral vintage",
         )
         code, name, age = (
@@ -82,19 +87,22 @@ def standardise(
             row.get("geography_name"),
             row.get("age_band"),
         )
-        require(
-            type(code) is int
-            and 1 <= code <= 72
-            and isinstance(name, str)
-            and bool(name),
-            "invalid electorate identity",
-        )
+        if (
+            type(code) is not int
+            or not 1 <= code <= ELECTORATES
+            or not isinstance(name, str)
+            or not name
+        ):
+            message = "invalid electorate identity"
+            raise ValueError(message)
         require(
             code not in identities or identities[code] == name,
             "electorate identity drift",
         )
         identities[code] = name
-        require(age in AGES, "unknown age stratum")
+        if not isinstance(age, str) or age not in AGES:
+            message = "unknown age stratum"
+            raise ValueError(message)
         require(age not in groups[code], "duplicate age stratum")
         require(
             all(type(row.get(k)) is int and row[k] >= 0 for k in TOTALS),
@@ -107,11 +115,13 @@ def standardise(
         )
         groups[code][age] = row
     require(
-        set(groups) == set(range(1, 73))
+        set(groups) == set(range(1, ELECTORATES + 1))
         and all(set(group) == set(AGES) for group in groups.values()),
         "incomplete electorate/age strata",
     )
-    require(len(set(identities.values())) == 72, "duplicate electorate identity")
+    require(
+        len(set(identities.values())) == ELECTORATES, "duplicate electorate identity"
+    )
     require(
         {k: sum(r[k] for r in rows) for k in TOTALS} == TOTALS,
         "national count reconciliation failed",
@@ -149,16 +159,18 @@ def standardise(
                         ),
                         Decimal(0),
                     )
-                    * 100
+                    * PERCENT
                 )
-                require(0 <= adjusted <= 100, "standardised percentage outside bounds")
+                require(
+                    0 <= adjusted <= PERCENT, "standardised percentage outside bounds"
+                )
                 result.append(
                     {
                         "electorate_number": code,
                         "geography_name": identities[code],
                         "geography_system": system,
                         "boundary_vintage": "2020",
-                        "election_year": 2023,
+                        "election_year": ELECTION_YEAR,
                         "standard": standard,
                         "standard_reference_group": ref_key,
                         "standard_reference_enrolled": reference_total,
@@ -168,10 +180,15 @@ def standardise(
                         "raw_turnout_percent": _render(raw_rate),
                         "standardised_turnout_percent": _render(adjusted),
                         "adjustment_percentage_points": _render(adjusted - raw_rate),
-                        "population": "registered_electors_at_election_day_roll_closure",
+                        "population": (
+                            "registered_electors_at_election_day_roll_closure"
+                        ),
                         "source_sha256": ORIGINAL_SHA,
                         "normalised_input_sha256": NORMALISED_SHA,
-                        "method": "direct_age_standardisation_of_age_specific_registered_elector_turnout",
+                        "method": (
+                            "direct_age_standardisation_of_age_specific_registered_"
+                            "elector_turnout"
+                        ),
                         "synthetic": False,
                         "causal_claim": False,
                     }
@@ -189,12 +206,26 @@ def standardise(
         "analysis_status": "descriptive_retrospective_not_causal",
         "source_publication_time": None,
         "boundary_vintage": "2020",
-        "rounding": "12 decimal places on exported percentages; 50-digit working precision",
+        "rounding": (
+            "12 decimal places on exported percentages; 50-digit working precision"
+        ),
         "limitations": [
-            "An age-composition adjustment, not an estimate of how individuals would vote.",
-            "Registered general and Maori roll populations differ from Census resident populations.",
-            "These are conditional observed turnout patterns, not forecasts or causal effects.",
-            "No uncertainty interval, spatial adjustment or unmeasured-confounder adjustment is claimed.",
+            (
+                "An age-composition adjustment, not an estimate of how individuals "
+                "would vote."
+            ),
+            (
+                "Registered general and Maori roll populations differ from Census "
+                "resident populations."
+            ),
+            (
+                "These are conditional observed turnout patterns, not forecasts or "
+                "causal effects."
+            ),
+            (
+                "No uncertainty interval, spatial adjustment or "
+                "unmeasured-confounder adjustment is claimed."
+            ),
         ],
         "published_to_hugging_face": False,
     }

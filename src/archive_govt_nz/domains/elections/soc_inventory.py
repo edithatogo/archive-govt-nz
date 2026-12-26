@@ -22,6 +22,7 @@ class Asset:
     rights_status: str = "unknown"
 
     def __post_init__(self) -> None:
+        """Validate the declared asset identity and metadata."""
         text(self.query_fingerprint, "query fingerprint")
         text(self.location, "private locator")
         require(type(self.bytes_verified) is bool, "invalid verification flag")

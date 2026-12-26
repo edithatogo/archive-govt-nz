@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-import hashlib
+from hashlib import sha256
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 
 def test_original_survives_extraction_failure(tmp_path: Path) -> None:
-    """Retain the exact original and its hash for unsupported spreadsheet features."""
+    """Keep the original and its exact digest if the workbook cannot be extracted."""
     raw = workbook({"xl/externalLinks/externalLink1.xml": "<x/>"})
     output = tmp_path / "capture"
     with (
@@ -24,5 +24,6 @@ def test_original_survives_extraction_failure(tmp_path: Path) -> None:
     ):
         result = capture.capture(output)
     assert (output / "census2023_general_2020.xlsx").read_bytes() == raw
-    assert result["records"][0]["status"] == "captured_extraction_failed"
-    assert result["records"][0]["sha256"] == hashlib.sha256(raw).hexdigest()
+    record = result["records"][0]
+    assert record["status"] == "captured_extraction_failed"
+    assert record["sha256"] == sha256(raw).hexdigest()

@@ -49,6 +49,7 @@ class CsvProfile:
     missing_tokens: tuple[str, ...] = ("",)
 
     def __post_init__(self) -> None:
+        """Verify the source layout, code sets and measurement contract."""
         require(
             isinstance(self.columns, tuple)
             and len(self.columns) == 5

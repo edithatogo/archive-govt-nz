@@ -30,7 +30,10 @@ def test_rejects_invalid_or_unreconciled_house(
     seats: dict[str, int], house_size: int
 ) -> None:
     """No arithmetic output from invalid seats, missing MPs or fake counts."""
-    with pytest.raises(ValueError):
+    with pytest.raises(
+        ValueError,
+        match=r"House size|party-seat mapping|Party identifiers|Seat counts|reconcile exactly",
+    ):
         analyse_coalition_arithmetic(seats, house_size=house_size)
 
 

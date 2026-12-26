@@ -12,7 +12,12 @@ import json
 import zipfile
 from pathlib import Path, PurePosixPath
 from typing import Any
-from xml.etree import ElementTree as ET
+lazy from xml.etree.ElementTree import Element
+
+import defusedxml.ElementTree as DefusedET
+
+MAX_WORKBOOK_BYTES = 128_000_000
+MAX_MEMBERS = 2000
 
 # From retained artifact 14220795860, independently matched to all original cells.
 PINS: dict[str, tuple[str, str, str, str]] = {
@@ -57,7 +62,7 @@ S = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
 
 
-def require(condition: bool, message: str) -> None:
+def require(condition: object, message: str) -> None:
     """Reject unsafe or incomplete source evidence without leaking source values."""
     if not condition:
         raise ValueError(message)
@@ -67,14 +72,16 @@ def retained_bytes(directory: Path, name: str) -> bytes:
     """Read only bounded regular files directly inside the supplied snapshot."""
     path = directory / name
     require(not path.is_symlink() and path.is_file(), "missing/unsafe retained file")
-    require(path.stat().st_size <= 128_000_000, "retained file exceeds limit")
+    require(path.stat().st_size <= MAX_WORKBOOK_BYTES, "retained file exceeds limit")
     return path.read_bytes()
 
 
 def verify_bound_capture(directory: Path, manifest: dict[str, Any]) -> dict[str, Any]:
     """Reject a changed extract even when its companion manifest was rehashed."""
     records = manifest.get("records")
-    require(isinstance(records, list), "invalid source inventory")
+    if not isinstance(records, list) or not records:
+        message = "invalid source inventory"
+        raise ValueError(message)
     ids = [r.get("id") for r in records if isinstance(r, dict)]
     require(
         len(ids) == len(records) == len(PINS) and set(ids) == set(PINS),
@@ -129,17 +136,27 @@ def verify_bound_capture(directory: Path, manifest: dict[str, Any]) -> dict[str,
     }
 
 
+def _xml(archive: zipfile.ZipFile, name: str) -> Element:
+    raw_xml = archive.read(name)
+    require(
+        b"<!DOCTYPE" not in raw_xml.upper() and b"<!ENTITY" not in raw_xml.upper(),
+        "XML entity declarations prohibited",
+    )
+    return DefusedET.fromstring(raw_xml, forbid_dtd=True)
+
+
 def original_cells(raw: bytes) -> list[dict[str, Any]]:
     """Independently recover native cell tuples from already pinned OOXML bytes."""
     with zipfile.ZipFile(io.BytesIO(raw)) as archive:
         members = archive.infolist()
         names = [m.filename for m in members]
         require(
-            len(names) == len(set(names)) and len(names) <= 2000,
+            len(names) == len(set(names)) and len(names) <= MAX_MEMBERS,
             "duplicate/oversized workbook inventory",
         )
         require(
-            sum(m.file_size for m in members) <= 128_000_000, "expanded workbook limit"
+            sum(m.file_size for m in members) <= MAX_WORKBOOK_BYTES,
+            "expanded workbook limit",
         )
         require(
             all(
@@ -151,24 +168,19 @@ def original_cells(raw: bytes) -> list[dict[str, Any]]:
             "unsafe workbook member",
         )
 
-        def xml(name: str) -> ET.Element:
-            raw_xml = archive.read(name)
-            require(
-                b"<!DOCTYPE" not in raw_xml.upper()
-                and b"<!ENTITY" not in raw_xml.upper(),
-                "XML entity declarations prohibited",
-            )
-            return ET.fromstring(raw_xml)
-
         strings = []
         if "xl/sharedStrings.xml" in names:
             strings = [
                 "".join(t.text or "" for t in item.iter(S + "t"))
-                for item in xml("xl/sharedStrings.xml")
+                for item in _xml(archive, "xl/sharedStrings.xml")
             ]
-        relations = {r.attrib["Id"]: r for r in xml("xl/_rels/workbook.xml.rels")}
-        sheets = xml("xl/workbook.xml").find(S + "sheets")
-        require(sheets is not None, "missing workbook sheets")
+        relations = {
+            r.attrib["Id"]: r for r in _xml(archive, "xl/_rels/workbook.xml.rels")
+        }
+        sheets = _xml(archive, "xl/workbook.xml").find(S + "sheets")
+        if sheets is None:
+            message = "missing workbook sheets"
+            raise ValueError(message)
         output = []
         for sheet in sheets:
             rel = relations[sheet.attrib[R + "id"]]
@@ -182,7 +194,7 @@ def original_cells(raw: bytes) -> list[dict[str, Any]]:
             )
             cells = []
             seen = set()
-            for row in xml(path).iter(S + "row"):
+            for row in _xml(archive, path).iter(S + "row"):
                 for cell in row.findall(S + "c"):
                     coordinate = cell.attrib["r"]
                     require(coordinate not in seen, "duplicate original coordinate")
@@ -191,12 +203,13 @@ def original_cells(raw: bytes) -> list[dict[str, Any]]:
                     val, formula = cell.find(S + "v"), cell.find(S + "f")
                     text = None if val is None else val.text
                     if kind == "s":
-                        require(
-                            text is not None
-                            and text.isdigit()
-                            and int(text) < len(strings),
-                            "invalid shared-string index",
-                        )
+                        if (
+                            text is None
+                            or not text.isdigit()
+                            or int(text) >= len(strings)
+                        ):
+                            message = "invalid shared-string index"
+                            raise ValueError(message)
                         text = strings[int(text)]
                     elif kind == "inlineStr":
                         text = "".join(n.text or "" for n in cell.iter(S + "t"))
