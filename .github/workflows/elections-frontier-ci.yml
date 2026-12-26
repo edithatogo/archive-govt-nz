@@ -60,14 +60,27 @@ jobs:
               if want == live:
                   continue
               failed.append(asset)
-              common = next((i for i, (a, b) in enumerate(zip(want, live)) if a != b), min(len(live), len(want)))
-              extra = live[common:common+max(len(live)-len(want), 0)]
-              print("offset", common, "single insertion", live[common+len(extra):] == want[common:])
               if asset == "index.html":
-                  print("insertion SHA256", hashlib.sha256(extra).hexdigest())
-                  print("tags", re.findall(rb"<[/]?[a-zA-Z]{1,18}", extra)[:12])
-                  print("host metadata", b"huggingface" in extra, b"variables" in extra)
-                  print("empty metadata", b"{}" in extra, "external script", b"src=" in extra)
+                  cursor = 0
+                  start = 0
+                  while cursor < len(want) and start < len(live):
+                      if live[start] == want[cursor]:
+                          start += 1
+                          cursor += 1
+                          continue
+                      end = live.find(want[cursor:cursor+24], start)
+                      if end == -1:
+                          print("source modified at", cursor)
+                          break
+                      extra = live[start:end]
+                      print("insertion", cursor, len(extra), hashlib.sha256(extra).hexdigest())
+                      print("adjacent asset markup", repr(want[max(cursor-16,0):cursor+16]))
+                      print("tags", re.findall(rb"<[/]?[a-zA-Z]{1,18}", extra)[:12])
+                      print("host features", [key for key in ("huggingface","variables","data-hf","iframe","postMessage","src=", "analytics", "space") if key.encode() in extra])
+                      start = end
+                  if start < len(live):
+                      print("suffix", len(live)-start, hashlib.sha256(live[start:]).hexdigest())
+                  print("verified source bytes", cursor)
           if failed:
               raise SystemExit("Published byte mismatch for " + ", ".join(failed))
           PY
