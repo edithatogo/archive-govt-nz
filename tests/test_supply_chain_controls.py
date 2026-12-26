@@ -75,6 +75,41 @@ def test_supply_chain_tool_lists_non_mutating_checks() -> None:
     ]
 
 
+def test_audit_preserves_failure_and_reports_only_affected_pins(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Retain the nonzero exit and avoid logging registry-supplied text."""
+    path = tmp_path / "pip-audit.json"
+    monkeypatch.setattr(supply_chain, "BUILD_DIRECTORY", tmp_path)
+    monkeypatch.setattr(supply_chain.time, "sleep", lambda _: None)
+
+    def failed_audit(_command: tuple[str, ...]) -> None:
+        raise SystemExit(1)
+
+    monkeypatch.setattr(supply_chain, "run", failed_audit)
+    for malformed in ("", "[]", '{"dependencies":null}'):
+        path.write_text(malformed, encoding="utf-8")
+        with pytest.raises(SystemExit) as caught:
+            supply_chain.audit()
+        assert caught.value.code == 1
+    path.write_text(
+        json.dumps(
+            {
+                "dependencies": [
+                    {"name": "clean", "version": "1", "vulns": []},
+                    {"name": "demo", "version": "2.0", "vulns": [{"text": "detail"}]},
+                    {"name": "invalid name", "version": "1", "vulns": [{}]},
+                ]
+            }
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(SystemExit) as caught:
+        supply_chain.audit()
+    assert caught.value.code == 1
+    assert capsys.readouterr().out == "Dependency audit failed for demo==2.0\n"
+
+
 def test_secret_scan_excludes_generated_coverage_shards() -> None:
     """Generated coverage databases cannot expand the source scan unboundedly."""
     excluded = re.compile(supply_chain.EXCLUDED_PATH_PATTERN)
