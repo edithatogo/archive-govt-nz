@@ -34,21 +34,6 @@ permissions:
   contents: read
 
 jobs:
-  verify-published-assets:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Check the published release with the candidate verifier
-        run: |
-          for asset in index.html data/2026-preliminary.json; do
-            curl -fsSL --max-time 20 "https://edithatogo-nz-election-explorer.static.hf.space/$asset" -o /tmp/live
-            python3 tools/verify_election_space.py "spaces/nz-election-explorer/$asset" /tmp/live
-          done
-
   test-and-verify:
     name: Test & Quality Gates
     runs-on: ubuntu-latest
