@@ -43,11 +43,11 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
-          python-version: '3.15.1'
+          python-version: '3.15.3'
       - name: Create explicit repo-local processing interpreter
         run: |
           python -m venv .venv-soc-source
-          .venv-soc-source/bin/python -c 'import sys; assert sys.version_info[:3] == (3, 15, 1); print(sys.version)'
+          .venv-soc-source/bin/python -c 'import sys; assert sys.version_info[:3] == (3, 15, 3); print(sys.version)'
       - name: Reuse exact retained originals, not a new source download
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
         with:
@@ -66,10 +66,10 @@ jobs:
         env:
           PYTHONPATH: .
         run: |
-          uv run --locked --python 3.15.1 pytest tests/test_soc_columnar_export.py -q -rs
+          uv run --locked --python 3.15.3 pytest tests/test_soc_columnar_export.py -q -rs
       - name: Convert both source-verified tables to Arrow and Parquet
         run: |
-          uv run --locked --python 3.15.1 python tools/export_soc_columnar.py --normalised build/soc-normalised --output build/soc-columnar
+          uv run --locked --python 3.15.3 python tools/export_soc_columnar.py --normalised build/soc-normalised --output build/soc-columnar
       - name: Retain Parquet/Arrow and independent round-trip receipts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -81,13 +81,13 @@ jobs:
         env:
           SOC_ORIGINALS: build/soc-official-originals
         run: |
-          uv run --locked --python 3.15.1 python tools/verify_soc_extended.py -v
+          uv run --locked --python 3.15.3 python tools/verify_soc_extended.py -v
       - name: Extract 22 Census table families from pinned official originals
         run: |
-          uv run --locked --python 3.15.1 python tools/normalise_soc_extended.py --originals build/soc-official-originals --output build/soc-expanded
+          uv run --locked --python 3.15.3 python tools/normalise_soc_extended.py --originals build/soc-official-originals --output build/soc-expanded
       - name: Verify and export extended Census to Arrow and Parquet
         run: |
-          uv run --locked --python 3.15.1 python tools/export_soc_columnar.py --normalised build/soc-expanded --receipt-file build/soc-expanded/receipt.json --datasets census-extended --output build/soc-columnar-expanded
+          uv run --locked --python 3.15.3 python tools/export_soc_columnar.py --normalised build/soc-expanded --receipt-file build/soc-expanded/receipt.json --datasets census-extended --output build/soc-columnar-expanded
       - name: Retain independently verified expanded columnar files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:

@@ -18,7 +18,7 @@ and open-ended track progression requirements.
    track run log or the registry's current coordination entry. Routine fixes
    need no new track, parent/subissue hierarchy or eight-file document pack.
 3. Prefer installed CLI/API commands, locked dependencies and existing helpers.
-   Use `uv sync --locked` and verify `.venv/bin/python --version` is 3.15.1.
+   Use `uv sync --locked` and verify `.venv/bin/python --version` matches `.python-version` exactly.
    Browser work needs a concrete missing CLI capability or visual/auth step.
 4. Implement the smallest coherent change. Add meaningful regression tests for
    changed behaviour and important failure cases. Documentation and reversible

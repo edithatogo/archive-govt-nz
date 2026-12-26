@@ -41,6 +41,7 @@ from archive_govt_nz.parliament.reports import ReportQuery
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+HOSTED_PYTHON = (3, 15, 3)
 LATE_SLOT = 9
 DEEP_SLOT = 8
 MAX_RECORDS = 100
@@ -469,7 +470,7 @@ def run(  # noqa: C901, PLR0912, PLR0913, PLR0915 - finite checkpointed lifecycl
 ) -> dict[str, Any]:
     """Restore, fence and process finite serial attempts; no unrestricted lane."""
     if (
-        sys.version_info[:3] != (3, 15, 2)
+        sys.version_info[:3] != HOSTED_PYTHON
         or mode not in {"verify", "pilot", "run"}
         or not 1 <= max_batches <= MAX_JOB_BATCHES
         or not 1 <= max_seconds <= MAX_JOB_SECONDS

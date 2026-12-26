@@ -36,7 +36,7 @@ This repository is a solo-maintainer codebase.
   expansion on the roadmap.
 
 ## Python runtime qualification
-- All active Python use in this repository must use CPython 3.15.2, as pinned in
+- All active Python use in this repository must use the exact CPython patch pinned in
   `.python-version`, through an explicitly selected repo-local interpreter.
   Require an exact patch-version match and verify dependency/runtime behavior
   in that environment.

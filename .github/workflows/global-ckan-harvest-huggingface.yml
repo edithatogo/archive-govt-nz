@@ -148,8 +148,8 @@ jobs:
           version: "0.14.0"
       - name: Qualify locked environment
         run: |
-          uv sync --locked --no-dev --python 3.15.1
-          .venv/bin/python -c 'import sys; assert sys.version_info[:3] == (3, 15, 1)'
+          uv sync --locked --no-dev --python 3.15.3
+          .venv/bin/python -c 'import sys; assert sys.version_info[:3] == (3, 15, 3)'
       - name: Prepare frozen-parent intent without credentials
         if: inputs.operation != 'checksum-verify' && inputs.operation != 'checksum-qualify'
         run: .venv/bin/python tools/health_partner_checksum.py prepare --output checksum-evidence

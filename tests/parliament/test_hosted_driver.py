@@ -144,7 +144,15 @@ def test_disabled_schedule_and_pilot_bounds(tmp_path: Path) -> None:
         run(tmp_path / "unbounded", mode="pilot", max_batches=1000, transport=remote)
 
 
-@pytest.mark.parametrize("version", [(3, 15, 1), (3, 15, 3), (3, 14, 2), (3, 16, 2)])
+def test_parliament_worker_uses_the_repository_patch_pin() -> None:
+    """Match the exact hosted runtime to the patch selected by the workflow."""
+    pin = (Path(__file__).parents[2] / ".python-version").read_text(encoding="utf-8")
+    assert ".".join(map(str, hosted.HOSTED_PYTHON)) == pin.strip()
+
+
+@pytest.mark.parametrize(
+    "version", [(3, 15, 1), (3, 15, 2), (3, 15, 4), (3, 14, 2), (3, 16, 2)]
+)
 def test_other_python_versions_fail_before_state_access(
     tmp_path: Path, monkeypatch: MonkeyPatch, version: tuple[int, int, int]
 ) -> None:

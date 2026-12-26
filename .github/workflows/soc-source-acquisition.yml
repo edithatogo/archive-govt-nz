@@ -27,11 +27,11 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
-          python-version: '3.15.1'
+          python-version: '3.15.3'
       - name: Create explicit repo-local source-capture interpreter
         run: |
           python -m venv .venv-soc-source
-          .venv-soc-source/bin/python -c 'import sys; assert sys.version_info[:3] == (3, 15, 1); print(sys.version)'
+          .venv-soc-source/bin/python -c 'import sys; assert sys.version_info[:3] == (3, 15, 3); print(sys.version)'
       - name: Offline source and preservation controls
         run: .venv-soc-source/bin/python -m unittest discover -s tests -p 'test_capture_soc*.py' -v
       - name: Capture six official workbooks and source-native cells

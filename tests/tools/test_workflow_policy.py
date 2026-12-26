@@ -10,13 +10,19 @@ COMMUNITY_STANDARDS_CHECKOUT = (
     "edithatogo/repository-standards/.github/actions/"
     "community-standards@5b6741ac12f3720834ff8605eeb603fc15f7e683"
 )
-REVIEWED_MERGE_CONFLICT_REVISION = "815472862ddc38564816363f1d7d98a9a83306dd"
+REVIEWED_MERGE_CONFLICT_REVISION = "f94e23c96bc1a5804a15a0c13d718cc304c72c40"
 # Reviewed source-only reusable workflow: blob
-# 8f05c4e0f48445c1c45da0027a9f3541a2dd49f2 at the revision above.
+# d63877df190fcf1fc0ab3e91d91c70144d552582 at the revision above.
 # It checks out only repository-standards and bounds its single job to 12 minutes.
 # Updating this caller requires a new source review and explicit digest update.
 REVIEWED_MERGE_CONFLICT_CALLER_SHA256 = (
-    "dd7a3c925314a5f9ad4f33601e1b7963678e1dd56d84819a61847c69418ae530"
+    "6c5c70bac69ca8dc5f40bde06207f79c930b442c4656292e0475154f73967e0f"
+)
+# The manually disabled offline caller delegates both checkouts to blob
+# 42a67cb5bef00c408f35af54db4beb80cfc99ac5. Both disable credential
+# persistence. Any edit to this caller, including its pin, needs review.
+REVIEWED_OFFLINE_CALLER_SHA256 = (
+    "b15702f5db189bdcf6a507fabe94d4a8aaab2c22e1917806b5d82d19747c7159"
 )
 PINNED_ACTION_REFERENCE = re.compile(
     r"^\s*(?:-\s*)?uses:\s+[^@\s]+@([0-9a-f]{40})(?:\s+#.*)?\s*$"
@@ -57,18 +63,32 @@ def test_workflows_have_read_only_permissions_and_concurrency() -> None:
             workflow.name == "merge-conflict-reconcile.yml"
             and reviewed_merge_conflict_caller(text)
         )
-        assert local_checkout or delegated_checkout or reviewed_caller
+        reviewed_offline = (
+            workflow.name == "offline-ai-security.yml"
+            and hashlib.sha256(workflow.read_bytes()).hexdigest()
+            == REVIEWED_OFFLINE_CALLER_SHA256
+        )
+        assert (
+            local_checkout or delegated_checkout or reviewed_caller or reviewed_offline
+        )
         assert "uses: actions/checkout@v" not in text
 
 
 def test_reviewed_conflict_caller_keeps_source_only_boundaries() -> None:
-    """The sole reusable-caller exception retains its exact reviewed contract."""
+    """Observe only the named local CI completion without executing PR code."""
     root = Path(__file__).parents[2]
     text = (root / ".github/workflows/merge-conflict-reconcile.yml").read_text(
         encoding="utf-8"
     )
     assert reviewed_merge_conflict_caller(text)
+    # PyYAML interprets unquoted "on" as True under YAML 1.1.
     definition = yaml.safe_load(text)
+    events = definition.get("on", definition.get(True))
+    ci = yaml.safe_load((root / ".github/workflows/ci.yml").read_text("utf-8"))
+    assert ci["name"] == "CI"
+    assert "pull_request" in ci.get("on", ci.get(True))
+    assert events["workflow_run"] == {"workflows": [ci["name"]], "types": ["completed"]}
+    assert set(events) == {"push", "workflow_run", "schedule", "workflow_dispatch"}
     assert definition["permissions"] == {
         "contents": "read",
         "pull-requests": "read",
@@ -76,7 +96,8 @@ def test_reviewed_conflict_caller_keeps_source_only_boundaries() -> None:
     assert definition["concurrency"]["cancel-in-progress"] is False
     assert set(definition["jobs"]) == {"reconcile"}
     job = definition["jobs"]["reconcile"]
-    assert set(job) == {"if", "uses", "with"}
+    assert set(job) == {"cache-mode", "if", "uses", "with"}
+    assert job["cache-mode"] == "none"
     assert job["uses"] == (
         "edithatogo/repository-standards/.github/workflows/"
         "reusable-merge-conflict-reconcile.yml@" + REVIEWED_MERGE_CONFLICT_REVISION
@@ -91,6 +112,9 @@ def test_conflict_caller_exception_rejects_changed_authority_or_source() -> None
         encoding="utf-8"
     )
     mutations = (
+        ('workflows: ["CI"]', 'workflows: ["*"]'),
+        ("cache-mode: none", "cache-mode: read"),
+        ("workflow_run:", "pull_request:"),
         (REVIEWED_MERGE_CONFLICT_REVISION, "main"),
         (REVIEWED_MERGE_CONFLICT_REVISION, "0" * 40),
         ("contents: read", "contents: write"),
@@ -169,6 +193,23 @@ def test_parliament_and_assurance_runtimes_match_the_exact_repository_pin() -> N
                 and "python-version" in step.get("with", {})
             ]
             assert selected == [pin], filename
+
+
+def test_workflow_and_package_patch_literals_follow_repository_pin() -> None:
+    """Keep the 3.15 runtime and its in-job version assertions in sync."""
+    root = Path(__file__).parents[2]
+    pin = (root / ".python-version").read_text(encoding="utf-8").strip()
+    for path in [
+        *(root / ".github/workflows").glob("*.yml"),
+        root / "scripts/smoke-package.sh",
+    ]:
+        text = path.read_text(encoding="utf-8")
+        for version in re.findall(r"\b3\.15\.\d+\b", text):
+            assert version == pin, path.name
+        for patch in re.findall(
+            r"version_info\[:3\]\s*==\s*\(3,\s*15,\s*(\d+)\)", text
+        ):
+            assert f"3.15.{patch}" == pin, path.name
 
 
 def test_ci_fetches_history_for_commit_bound_authority() -> None:
