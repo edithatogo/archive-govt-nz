@@ -5,6 +5,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: offline-ai-security-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   offline-ai-security:
     uses: edithatogo/repository-standards/.github/workflows/reusable-ai-sec-pipeline.yml@36362fa872e4ce747266a6e795fcefa3dd343f67
