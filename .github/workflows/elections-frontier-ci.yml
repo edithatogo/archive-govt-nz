@@ -21,6 +21,7 @@ on:
       - 'zk/**'
       - 'tests/test_elections_*.py'
       - 'tests/test_elections_publication_integrity.py'
+      - '.github/workflows/elections-frontier-ci.yml'
   workflow_dispatch:
 
 concurrency:
@@ -31,6 +32,46 @@ permissions:
   contents: read
 
 jobs:
+  verify-published-assets:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - name: Compare the published static site with the base release
+        working-directory: spaces/nz-election-explorer
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from urllib.request import urlopen
+          import hashlib
+          import re
+
+          failed = []
+          for asset in ("index.html", "data/2026-preliminary.json"):
+              want = Path(asset).read_bytes()
+              url = "https://edithatogo-nz-election-explorer.static.hf.space/" + asset
+              with urlopen(url, timeout=20) as response:
+                  live = response.read(len(want) + 65536)
+              print(asset, len(want), len(live), hashlib.sha256(live).hexdigest())
+              if want == live:
+                  continue
+              failed.append(asset)
+              common = next((i for i, (a, b) in enumerate(zip(want, live)) if a != b), min(len(live), len(want)))
+              extra = live[common:common+max(len(live)-len(want), 0)]
+              print("offset", common, "single insertion", live[common+len(extra):] == want[common:])
+              if asset == "index.html":
+                  print("insertion SHA256", hashlib.sha256(extra).hexdigest())
+                  print("tags", re.findall(rb"<[/]?[a-zA-Z]{1,18}", extra)[:12])
+                  print("host metadata", b"huggingface" in extra, b"variables" in extra)
+                  print("empty metadata", b"{}" in extra, "external script", b"src=" in extra)
+          if failed:
+              raise SystemExit("Published byte mismatch for " + ", ".join(failed))
+          PY
+
   test-and-verify:
     name: Test & Quality Gates
     runs-on: ubuntu-latest
