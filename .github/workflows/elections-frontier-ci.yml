@@ -6,6 +6,7 @@ on:
     paths:
       - 'src/archive_govt_nz/domains/elections/**'
       - 'spaces/nz-election-explorer/**'
+      - 'tools/verify_election_space.py'
       - 'schemas/election/**'
       - 'zk/**'
       - 'tests/test_elections_*.py'
@@ -17,10 +18,12 @@ on:
     paths:
       - 'src/archive_govt_nz/domains/elections/**'
       - 'spaces/nz-election-explorer/**'
+      - 'tools/verify_election_space.py'
       - 'schemas/election/**'
       - 'zk/**'
       - 'tests/test_elections_*.py'
       - 'tests/test_elections_publication_integrity.py'
+      - '.github/workflows/elections-frontier-ci.yml'
   workflow_dispatch:
 
 concurrency:
@@ -103,7 +106,7 @@ jobs:
             verified=0
             for attempt in $(seq 1 20); do
               if curl -fsSL --max-time 20 "$origin/$asset" -o "/tmp/election-verify/$asset" \
-                  && cmp -s "spaces/nz-election-explorer/$asset" "/tmp/election-verify/$asset"; then
+                  && python tools/verify_election_space.py "spaces/nz-election-explorer/$asset" "/tmp/election-verify/$asset"; then
                 verified=1
                 break
               fi
