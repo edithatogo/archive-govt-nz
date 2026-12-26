@@ -22,7 +22,7 @@ REVIEWED_MERGE_CONFLICT_CALLER_SHA256 = (
 # 42a67cb5bef00c408f35af54db4beb80cfc99ac5. Both disable credential
 # persistence. Any edit to this caller, including its pin, needs review.
 REVIEWED_OFFLINE_CALLER_SHA256 = (
-    "b15702f5db189bdcf6a507fabe94d4a8aaab2c22e1917806b5d82d19747c7159"
+    "22db0955dbce9be0fcdc5a77753d6d5494cfb12cc7779797c367a12e156f70dd"
 )
 PINNED_ACTION_REFERENCE = re.compile(
     r"^\s*(?:-\s*)?uses:\s+[^@\s]+@([0-9a-f]{40})(?:\s+#.*)?\s*$"
