@@ -175,11 +175,11 @@ def test_workflow_action_version_tags_are_not_immutable() -> None:
 
 
 def test_parliament_and_assurance_runtimes_match_the_exact_repository_pin() -> None:
-    """The strict hosted guard and its operational workflow need one patch pin."""
+    """Each of these jobs must provision the exact patch before uv sync."""
     root = Path(__file__).parents[2]
     pin = (root / ".python-version").read_text(encoding="utf-8").strip()
     assert re.fullmatch(r"\d+\.\d+\.\d+", pin)
-    for filename in ("ci.yml", "parliament-continuation.yml"):
+    for filename in ("ci.yml", "parliament-continuation.yml", "fuzz-boundaries.yml"):
         workflow = yaml.safe_load(
             (root / ".github/workflows" / filename).read_text(encoding="utf-8")
         )
