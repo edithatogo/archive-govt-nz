@@ -1,7 +1,8 @@
 name: Merge conflict reconciliation
 
 on:
-  # Direct PR events do not execute here; completed CI wakes the trusted observer.
+  pull_request_target:  # Owner and same repository only. No PR code or secrets.
+    types: [opened, reopened, synchronize]
   push:
     branches: ["main"]
   workflow_run:  # zizmor: ignore[dangerous-triggers] Wakeup only; no triggering-run artifacts, code or success-based authority.
@@ -23,10 +24,15 @@ jobs:
   reconcile:
     cache-mode: none
     if: >-
-      github.event_name != 'workflow_run' ||
-      (github.event.workflow_run.name != 'Merge conflict reconciliation' &&
-       github.event.workflow_run.name != 'Estate merge conflict reconciliation' &&
-       github.event.workflow_run.name != 'Reusable merge conflict reconciliation')
+      (github.event_name != 'pull_request_target' ||
+       (github.actor == github.repository_owner &&
+        github.triggering_actor == github.repository_owner &&
+        github.event.pull_request.user.login == github.repository_owner &&
+        github.event.pull_request.head.repo.id == github.event.repository.id)) &&
+      (github.event_name != 'workflow_run' ||
+       (github.event.workflow_run.name != 'Merge conflict reconciliation' &&
+        github.event.workflow_run.name != 'Estate merge conflict reconciliation' &&
+        github.event.workflow_run.name != 'Reusable merge conflict reconciliation'))
     uses: edithatogo/repository-standards/.github/workflows/reusable-merge-conflict-reconcile.yml@f94e23c96bc1a5804a15a0c13d718cc304c72c40
     with:
       standards_revision: f94e23c96bc1a5804a15a0c13d718cc304c72c40

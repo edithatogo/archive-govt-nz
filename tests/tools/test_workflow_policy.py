@@ -16,7 +16,7 @@ REVIEWED_MERGE_CONFLICT_REVISION = "f94e23c96bc1a5804a15a0c13d718cc304c72c40"
 # It checks out only repository-standards and bounds its single job to 12 minutes.
 # Updating this caller requires a new source review and explicit digest update.
 REVIEWED_MERGE_CONFLICT_CALLER_SHA256 = (
-    "6c5c70bac69ca8dc5f40bde06207f79c930b442c4656292e0475154f73967e0f"
+    "04279f47b77d027b6bc4a69f32e7fd4dbaf2860815f6ba7baaf1acb340b39144"
 )
 # The manually disabled offline caller delegates both checkouts to blob
 # 42a67cb5bef00c408f35af54db4beb80cfc99ac5. Both disable credential
@@ -75,7 +75,7 @@ def test_workflows_have_read_only_permissions_and_concurrency() -> None:
 
 
 def test_reviewed_conflict_caller_keeps_source_only_boundaries() -> None:
-    """Observe only the named local CI completion without executing PR code."""
+    """Keep direct owner events and named CI without executing PR code."""
     root = Path(__file__).parents[2]
     text = (root / ".github/workflows/merge-conflict-reconcile.yml").read_text(
         encoding="utf-8"
@@ -88,7 +88,19 @@ def test_reviewed_conflict_caller_keeps_source_only_boundaries() -> None:
     assert ci["name"] == "CI"
     assert "pull_request" in ci.get("on", ci.get(True))
     assert events["workflow_run"] == {"workflows": [ci["name"]], "types": ["completed"]}
-    assert set(events) == {"push", "workflow_run", "schedule", "workflow_dispatch"}
+    assert set(events) == {
+        "push",
+        "pull_request_target",
+        "workflow_run",
+        "schedule",
+        "workflow_dispatch",
+    }
+    assert events["pull_request_target"] == {
+        "types": ["opened", "reopened", "synchronize"]
+    }
+    assert events["push"] == {"branches": ["main"]}
+    assert events["schedule"] == [{"cron": "23 3 * * *"}]
+    assert events["workflow_dispatch"] is None
     assert definition["permissions"] == {
         "contents": "read",
         "pull-requests": "read",
@@ -98,6 +110,17 @@ def test_reviewed_conflict_caller_keeps_source_only_boundaries() -> None:
     job = definition["jobs"]["reconcile"]
     assert set(job) == {"cache-mode", "if", "uses", "with"}
     assert job["cache-mode"] == "none"
+    assert " ".join(job["if"].split()) == (
+        "(github.event_name != 'pull_request_target' || "
+        "(github.actor == github.repository_owner && "
+        "github.triggering_actor == github.repository_owner && "
+        "github.event.pull_request.user.login == github.repository_owner && "
+        "github.event.pull_request.head.repo.id == github.event.repository.id)) && "
+        "(github.event_name != 'workflow_run' || "
+        "(github.event.workflow_run.name != 'Merge conflict reconciliation' && "
+        "github.event.workflow_run.name != 'Estate merge conflict reconciliation' && "
+        "github.event.workflow_run.name != 'Reusable merge conflict reconciliation'))"
+    )
     assert job["uses"] == (
         "edithatogo/repository-standards/.github/workflows/"
         "reusable-merge-conflict-reconcile.yml@" + REVIEWED_MERGE_CONFLICT_REVISION
@@ -113,6 +136,11 @@ def test_conflict_caller_exception_rejects_changed_authority_or_source() -> None
     )
     mutations = (
         ('workflows: ["CI"]', 'workflows: ["*"]'),
+        ("synchronize]", "synchronize, edited]"),
+        ("github.actor ==", "github.actor !="),
+        ("github.triggering_actor ==", "github.triggering_actor !="),
+        ("user.login ==", "user.login !="),
+        ("head.repo.id ==", "head.repo.id !="),
         ("cache-mode: none", "cache-mode: read"),
         ("workflow_run:", "pull_request:"),
         (REVIEWED_MERGE_CONFLICT_REVISION, "main"),
