@@ -1,0 +1,32 @@
+name: Diag privacy exact
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: edithatogo/repository-standards
+          path: standards
+          persist-credentials: false
+      - name: Show privacy action
+        run: |
+          find standards -maxdepth 5 -iname '*privacy*' -print
+          cat standards/.github/actions/privacy-secrets/action.yml 2>/dev/null || true
+          grep -RIn "blocking" standards/.github/actions/privacy-secrets 2>/dev/null | head -200 || true
+      - name: Clone target repos
+        run: |
+          for r in archive-govt-nz careops-sim closer-to-whom dapane dnz CiteLattice citeweft digitalequity; do git clone --depth 1 https://github.com/edithatogo/$r.git $r || true; done
+          ls -d */
+      - name: HF verify stderr
+        run: |
+          cd digitalequity && python3 -m pip install -q -r requirements-ci.txt 2>&1 | tail -5; python3 scripts/verify_seifa_sa2.py --help 2>&1 || true; python3 -X faulthandler scripts/verify_seifa_sa2.py 2>&1; echo exit:$?
+      - name: Citeweft harness
+        run: |
+          cd citeweft && grep -RIn "workflow-harness\|Validate workflow" .github/workflows | head -50; ls scripts 2>/dev/null | head -50
+      - name: CiteLattice fuzz
+        run: |
+          cd CiteLattice && grep -RIn "Bounded parser\|fuzz" .github/workflows | head -50; ls
