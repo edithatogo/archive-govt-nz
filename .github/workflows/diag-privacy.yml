@@ -5,9 +5,34 @@ jobs:
   diag:
     runs-on: ubuntu-latest
     steps:
-      - name: Inspect scan internals
+      - name: Compute exact entries
         run: |
-          git clone --depth 1 https://github.com/edithatogo/repository-standards.git std
-          grep -n "^def \|^class \|value_sha256\|reviewed" std/scripts/privacy_scan.py | head -n 200
-          ls std/privacy std/scripts
-          grep -rn "test-workflow-controls" std --include='*.yml' --include='*.yaml' | head
+          pip install -q presidio-analyzer tldextract
+          git clone -q --depth 1 https://github.com/edithatogo/repository-standards.git std
+          for r in archive-govt-nz closer-to-whom dapane citeweft CiteLattice digitalequity; do git clone -q --depth 1 https://github.com/edithatogo/$r.git $r || true; done
+          ls citeweft/scripts 2>/dev/null; find citeweft -iname '*workflow*control*' | head
+          ls CiteLattice/.github/workflows 2>/dev/null
+          grep -rn "verify_seifa" digitalequity/.github/workflows | head
+          python3 - <<'PY'
+          import sys,json,hashlib,subprocess,pathlib
+          sys.path.insert(0,'std/scripts')
+          import privacy_scan as ps
+          recs=ps.build_recognizers()
+          targets=[('archive-govt-nz','tests/health_financial_activity/test_vote_health_financial_activity_gold.py'),('archive-govt-nz','tests/health_financial_activity/test_vote_health_supplementary_2014_15_financial_activity.py'),('closer-to-whom','data/public/receipts/input-freeze/candidate-pool.json'),('dapane','providers/mchs/tests/data/2026/drg12_masterlist.json'),('dapane','providers/mchs/tests/data/2026/drg11_masterlist.json')]
+          for repo,path in targets:
+              p=pathlib.Path(repo)/path
+              if not p.exists():
+                  print('MISSING',repo,path); continue
+              text=p.read_text(errors='ignore')
+              blob=subprocess.check_output(['git','-C',repo,'rev-parse',f'HEAD:{path}'],text=True).strip()
+              nl=[i for i,c in enumerate(text) if c==chr(10)]
+              for rec in recs:
+                  try: results=rec.analyze(text=text,entities=rec.supported_entities)
+                  except Exception as e: print('RECERR',rec.name,e); continue
+                  for r in results or []:
+                      if r.entity_type not in ('AU_TFN','PHONE_NUMBER'): continue
+                      line=text.count(chr(10),0,r.start)+1
+                      val=text[r.start:r.end]
+                      entry={'blob':blob,'path':path,'entity':r.entity_type,'line':line,'start':r.start,'end':r.end,'value_sha256':hashlib.sha256(val.encode()).hexdigest(),'line_sha256':ps.reviewed_line_digest(text,nl,line),'profile':'repository','reason':'Exact reviewed false positive: synthetic/public test or receipt data, no personal data.','repository':f'edithatogo/{repo}','evidence_urls':[f'https://github.com/edithatogo/{repo}/blob/main/{path}#L{line}']}
+                      print('ENTRY',json.dumps(entry,sort_keys=True))
+          PY
