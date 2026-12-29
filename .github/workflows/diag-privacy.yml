@@ -1,0 +1,37 @@
+name: Diag privacy exact
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: edithatogo/repository-standards
+          path: standards
+          persist-credentials: false
+      - name: Compute reviewed entries
+        run: |
+          set +e
+          python3 -m pip install -q presidio-analyzer presidio-anonymizer spacy 2>&1 | tail -2
+          python3 -m spacy download en_core_web_sm 2>&1 | tail -2
+          grep -n "def \|AnalyzerEngine\|AU_TFN\|PHONE" standards/scripts/privacy_scan.py | head -80
+          cat > /tmp/compute.py <<'PY'
+          import json,hashlib,subprocess,os,sys
+          sys.path.insert(0,'standards/scripts')
+          import privacy_scan as ps
+          print([x for x in dir(ps) if not x.startswith('_')])
+          PY
+          python3 /tmp/compute.py 2>&1 | head -50
+          for r in archive-govt-nz closer-to-whom dapane; do echo "=== $r ==="; git clone -q --depth 1 https://github.com/edithatogo/$r.git $r; python3 standards/scripts/privacy_scan.py --root $r --report $r.json >/dev/null 2>&1; python3 -c "import json,sys; d=json.load(open(sys.argv[1])); [print(json.dumps(f,sort_keys=True)) for f in d.get('findings',[]) if f.get('severity')=='blocking']" $r.json; done
+          exit 0
+      - name: HF harness fuzz correct
+        run: |
+          set +e
+          for r in CiteLattice citeweft digitalequity; do git clone -q --depth 1 https://github.com/edithatogo/$r.git $r; echo clone:$r:$?; done
+          (cd digitalequity && python3 -m pip install -q -r requirements-description.txt && python3 -X faulthandler tools/verify_seifa_sa2.py 2>&1; echo hf_exit:$?)
+          (cd citeweft && pwsh -File scripts/test-workflow-controls.ps1 2>&1; echo harness_exit:$?)
+          cat CiteLattice/.github/workflows/bounded-fuzzing.yml
+          exit 0
