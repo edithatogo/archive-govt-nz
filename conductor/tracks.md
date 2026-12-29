@@ -2,6 +2,18 @@
 
 ---
 
+## Public workflow maintenance — 26 December 2026
+
+The current repair covers the named CI completion observer, workflow policy
+tests, Python selection in Actions and the installed package smoke check.
+Keep the offline caller disabled. Require the focused workflow checks, the
+repository harness and receiving CI before claiming integration.
+
+On 28 December, keep direct conflict detection for same-repository PRs
+authored and triggered by the repository owner. Retain the workflow's
+owner-only policy, named CI completion and daily recovery. Verify the
+two event routes separately on the receiving branch.
+
 Remaining-track delivery: follow [finite completion and evidence reuse](./workflow.md#finite-completion-and-evidence-reuse--2026-10-31).
 Reconcile receipts before work; retain all Must requirements and use coherent
 batches with focused checks and the required pre-PR harness. This policy update
