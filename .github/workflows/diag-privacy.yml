@@ -1,0 +1,13 @@
+name: Diag privacy exact
+on: workflow_dispatch
+permissions: {contents: read}
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect scan internals
+        run: |
+          git clone --depth 1 https://github.com/edithatogo/repository-standards.git std
+          grep -n "^def \|^class \|value_sha256\|reviewed" std/scripts/privacy_scan.py | head -n 200
+          ls std/privacy std/scripts
+          grep -rn "test-workflow-controls" std --include='*.yml' --include='*.yaml' | head
