@@ -1,0 +1,29 @@
+name: Diag privacy exact
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  diag:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: edithatogo/repository-standards
+          path: standards
+          persist-credentials: false
+      - name: Privacy full JSON
+        run: |
+          set +e
+          python3 -m pip install -q presidio-analyzer presidio-anonymizer spacy 2>&1 | tail -2
+          python3 -m spacy download en_core_web_sm 2>&1 | tail -2
+          for r in archive-govt-nz careops-sim closer-to-whom dapane dnz; do echo "=== $r ==="; git clone -q --depth 1 https://github.com/edithatogo/$r.git $r; echo HEAD:$(git -C $r rev-parse HEAD); python3 standards/scripts/privacy_scan.py --root $r --report $r.json >$r.out 2>$r.err; echo exit:$?; cat $r.err; python3 -c "import json,sys,subprocess; d=json.load(open(sys.argv[1])); print({k:d.get(k) for k in d if k!='findings'}); [print(json.dumps(f,sort_keys=True)) for f in d.get('findings',[]) if f.get('severity')=='blocking']" $r.json; for f in $(python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print(' '.join(sorted(set(x['path'] for x in d.get('findings',[]) if x.get('severity')=='blocking'))))" $r.json); do echo BLOB:$f:$(git -C $r hash-object $f); done; done
+          exit 0
+      - name: HF harness fuzz correct
+        run: |
+          set +e
+          for r in CiteLattice citeweft digitalequity; do git clone -q --depth 1 https://github.com/edithatogo/$r.git $r; echo clone:$r:$?; done
+          cd digitalequity; python3 -m pip install -q -r requirements-ci.txt; python3 -X faulthandler scripts/publishing/verify_seifa_sa2.py 2>&1; echo hf_exit:$?; cd ..
+          cd citeweft; pwsh -File scripts/test-workflow-controls.ps1 2>&1; echo harness_exit:$?; cd ..
+          cat CiteLattice/.github/workflows/bounded-fuzzing.yml
+          exit 0
