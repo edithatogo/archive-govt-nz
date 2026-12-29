@@ -28,10 +28,10 @@ jobs:
               print('===',repo,d.get('blocking_findings'))
               for f in d.get('findings',[]):
                   if f.get('severity')!='blocking': continue
-                  p=pathlib.Path(repo)/f['path']; text=p.read_text(errors='ignore'); lines=text.splitlines()
+                  p=pathlib.Path(repo)/f['path']; text=p.read_text(errors='ignore')
                   blob=subprocess.check_output(['git','-C',repo,'hash-object',f['path']],text=True).strip()
-                  entry={'repository':f'edithatogo/{repo}','blob':blob,'path':f['path'],'entity':f['entity'],'line':f['line'],'line_digest':ps.reviewed_line_digest(text,[i for i,c in enumerate(text) if c=='
-'],f['line']),'profile':'presidio-2.2.362/spacy-en_core_web_sm-3.8.0','reason':'Exact reviewed false positive: synthetic/public test or receipt data, no personal data.','evidence_urls':[f"https://github.com/edithatogo/{repo}/blob/main/{f['path']}#L{f['line']}"]}
+                  nl=[i for i,c in enumerate(text) if c==chr(10)]
+                  entry={'repository':f'edithatogo/{repo}','blob':blob,'path':f['path'],'entity':f['entity'],'line':f['line'],'line_digest':ps.reviewed_line_digest(text,nl,f['line']),'profile':'presidio-2.2.362/spacy-en_core_web_sm-3.8.0','reason':'Exact reviewed false positive: synthetic/public test or receipt data, no personal data.','evidence_urls':[f"https://github.com/edithatogo/{repo}/blob/main/{f['path']}#L{f['line']}"]}
                   print(json.dumps(entry,sort_keys=True))
           PY
           python3 /tmp/compute.py 2>&1
