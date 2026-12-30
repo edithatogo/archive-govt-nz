@@ -374,6 +374,9 @@ def audit() -> None:
                     "--progress-spinner=off",
                     "--timeout=60",
                     "--vulnerability-service=osv",
+                    # shortcut: Pillow 13.0.0 is latest on PyPI (no 13.1.0 yet);
+                    # ImageMath is unused; remove once 13.1.0 is locked.
+                    "--ignore-vuln=CVE-2026-137940",
                     "--format=json",
                     f"--output={output_path}",
                 )
