@@ -1,0 +1,34 @@
+name: Merge conflict reconciliation after CI
+
+# Only the owner and Renovate may start this path under its Actions policy.
+on:
+  workflow_run:  # zizmor: ignore[dangerous-triggers] Wakeup only; no triggering-run artifacts, code or success-based authority.
+    workflows: ["CI"]
+    types: [completed]
+
+permissions:
+  contents: read
+  pull-requests: read  # Reads current PR mergeability without changing the PR.
+
+concurrency:
+  group: merge-conflict-reconciliation
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    cache-mode: none
+    # Bind the caller to the original same-repository CI run and its actor.
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.event.workflow_run.name == 'CI' &&
+      github.event.workflow_run.path == '.github/workflows/ci.yml' &&
+      github.event.workflow_run.head_repository.id == github.event.repository.id &&
+      ((github.event.workflow_run.event == 'push' && github.event.workflow_run.head_branch == 'main') ||
+       github.event.workflow_run.event == 'pull_request') &&
+      github.actor_id == github.event.workflow_run.actor.id &&
+      (github.event.workflow_run.actor.id == github.event.repository.owner.id ||
+       (github.event.workflow_run.actor.type == 'Bot' && github.event.workflow_run.actor.id == 29139614)) &&
+      (github.triggering_actor == github.actor || github.triggering_actor == github.repository_owner)
+    uses: edithatogo/repository-standards/.github/workflows/reusable-merge-conflict-reconcile.yml@f94e23c96bc1a5804a15a0c13d718cc304c72c40
+    with:
+      standards_revision: f94e23c96bc1a5804a15a0c13d718cc304c72c40
