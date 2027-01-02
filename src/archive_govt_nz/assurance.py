@@ -76,7 +76,10 @@ def build_stages(
             "format", ("uv", "run", "--locked", "ruff", "format", "--check", ".")
         ),
         GateStage("lint", ("uv", "run", "--locked", "ruff", "check", ".")),
-        GateStage("types", ("uv", "run", "--locked", "basedpyright", "--threads", "4")),
+        GateStage(
+            "types",
+            ("uv", "run", "--locked", "ty", "check", "--baseline", ".ty-baseline.json"),
+        ),
         GateStage("tests", pytest_command),
         GateStage(
             "schemas",
