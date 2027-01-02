@@ -34,7 +34,7 @@ def test_assurance_dependencies_are_locked_in_the_development_group() -> None:
     dependencies = pyproject["dependency-groups"]["dev"]
 
     assert any(item.startswith("ruff") for item in dependencies)
-    assert any(item.startswith("pyright") for item in dependencies)
+    assert any(item.startswith("ty") for item in dependencies)
     assert any(item.startswith("pytest-cov") for item in dependencies)
     assert any(item.startswith("hypothesis") for item in dependencies)
     runtime_dependencies = pyproject["project"]["dependencies"]
@@ -45,8 +45,8 @@ def test_static_and_coverage_policy_is_fail_closed() -> None:
     """Strict typing and both coverage dimensions have explicit thresholds."""
     tools = load_pyproject()["tool"]
 
-    assert "basedpyright" in tools
-    assert tools["basedpyright"]["include"] == ["src", "tools", "tests"]
+    assert "ty" in tools
+    assert tools["ty"]["src"]["include"] == ["src", "tools", "tests"]
     assert tools["coverage"]["run"]["branch"] is True
     assert tools["coverage"]["report"]["fail_under"] == 80
     assert tools["coverage"]["report"]["show_missing"] is True
@@ -140,9 +140,10 @@ def test_type_gate_uses_bounded_parallel_analysis() -> None:
         "uv",
         "run",
         "--locked",
-        "basedpyright",
-        "--threads",
-        "4",
+        "ty",
+        "check",
+        "--baseline",
+        ".ty-baseline.json",
     )
 
 
